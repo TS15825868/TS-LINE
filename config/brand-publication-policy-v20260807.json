@@ -13,14 +13,23 @@
     "trialKeyword": "申請試喝",
     "approvalMeansAutoQueue": true,
     "immediatePublishMustBypassSchedule": true,
-    "manualPlatforms": ["LINE VOOM", "Google 商家最新動態"]
+    "manualPlatforms": [
+      "LINE VOOM",
+      "Google 商家最新動態"
+    ]
   },
   "schedule": {
     "timezone": "Asia/Taipei",
     "weeklyFrequency": 2,
     "slots": [
-      {"weekday": "TU", "time": "19:30"},
-      {"weekday": "SA", "time": "09:30"}
+      {
+        "weekday": "TU",
+        "time": "19:30"
+      },
+      {
+        "weekday": "SA",
+        "time": "09:30"
+      }
     ]
   },
   "contentRules": {
@@ -42,8 +51,14 @@
       "300g／盒｜16塊裝｜每塊約18.75 g",
       "600g／盒｜32塊裝｜每塊約18.75 g"
     ],
-    "deprecated": ["龜鹿湯塊150g"],
-    "forbidden": ["龜鹿飲30cc玻璃瓶", "30cc／瓶", "小玻璃瓶"]
+    "deprecated": [
+      "龜鹿湯塊150g"
+    ],
+    "forbidden": [
+      "龜鹿飲30cc玻璃瓶",
+      "30cc／瓶",
+      "小玻璃瓶"
+    ]
   },
   "trialCampaign": {
     "officialPoster": "https://ts15825868.github.io/xianjiawei/images/posts/approved-v412/guilu-drink-trial-evergreen.jpg?v=20260806",
@@ -52,9 +67,18 @@
   },
   "mascot": {
     "owner": "官網版Q版小老闆",
-    "primaryPartners": ["小鹿夥伴", "小烏龜夥伴"],
-    "contextPartners": ["灰色小河馬娃娃", "米色小鹿安撫巾"],
-    "apronRequiredArtwork": ["小鹿", "小烏龜"]
+    "primaryPartners": [
+      "小鹿夥伴",
+      "小烏龜夥伴"
+    ],
+    "contextPartners": [
+      "灰色小河馬娃娃",
+      "米色小鹿安撫巾"
+    ],
+    "apronRequiredArtwork": [],
+    "clothing": "依情境合理選用，品牌制服適合品牌、商品與店務",
+    "identityAuthority": "config/mascot-authority-current.json",
+    "contextualClothingAllowed": true,
+    "partnersRequiredEveryImage": false
   }
 }
-
