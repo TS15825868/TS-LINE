@@ -593,7 +593,7 @@ function productMenuReply() {
 function purchaseServiceReply(state = {}) {
   if (state.checkout || state.businessInquiry || state.merchantOrderInquiry ||
       state.merchantQuickOrder || state.consumerCustomQuantityId) {
-    return textMsg("目前有尚未完成的填寫或申請，請先依原流程完成；如需協助，請聯絡人工客服。", [
+    return flexCard("繼續填寫", "你還有一筆未完成的填寫或申請。請依上一則提示繼續；需要協助時，可點選人工客服。", [
       { label: "人工客服", text: "我要人工客服" },
     ]);
   }
