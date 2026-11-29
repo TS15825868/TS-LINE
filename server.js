@@ -451,7 +451,11 @@ async function reply(token, messages) {
 function productBubble(product) {
   const retailPrice = Number(product.price);
   const orderable = product.quoteOnly !== true && Number.isFinite(retailPrice) && retailPrice > 0;
-  const priceLine = orderable ? (product.priceLabel || `售價 ${money(retailPrice)}／${orderUnit(product)}`) : "金額、優惠與折扣由專人確認";
+  const originalPrice = Number(product.originalPrice);
+  const discounted = orderable && Number.isFinite(originalPrice) && originalPrice > retailPrice;
+  const unit = orderUnit(product);
+  const priceLine = discounted ? `優惠價 ${money(retailPrice)}／${unit}` :
+    orderable ? (product.priceLabel || `售價 ${money(retailPrice)}／${unit}`) : "金額、優惠與折扣由專人確認";
   const offers = orderable ? (product.offers || []) : [];
   const productUrl = absoluteUrl(product.page || "products.html");
   const productImage = absoluteUrl(product.image || "images/logo.png");
@@ -482,6 +486,7 @@ function productBubble(product) {
           color: "#555555",
           wrap: true,
         },
+        ...(discounted ? [{ type: "text", text: `原價 ${money(originalPrice)}／${unit}`, size: "xs", color: "#666666", decoration: "line-through", wrap: true }] : []),
         { type: "text", text: priceLine, weight: "bold", color: "#7B1E1E", size: "sm", wrap: true },
         ...(offers.length ? [{ type: "text", text: offers.map(offer => `${offer.label}｜${money(offer.total)}／${offer.qty}${orderUnit(product)}`).join("\n"), size: "xs", color: "#8C4719", wrap: true }] : []),
         { type: "text", text: product.fulfillmentType === "made-to-order-drink" ? "接單製作，約 5～7 個工作天出貨；配送時間另計。" : "依現貨安排出貨，配送時間另計。", size: "xs", color: "#666666", wrap: true },
@@ -624,10 +629,13 @@ function orderUnit(product) {
 }
 
 function qtyMenu(product) {
-  const options = Array.isArray(product.quantityOptions) && product.quantityOptions.length
-    ? product.quantityOptions.slice(0, 4) : [1, 2, 3, 5];
+  const standardOptions = Array.isArray(product.quantityOptions) && product.quantityOptions.length
+    ? product.quantityOptions : [1, 2, 3, 5];
   const retailPrice = Number(product.price);
   const canOrder = product.quoteOnly !== true && Number.isFinite(retailPrice) && retailPrice > 0;
+  const promotionalOptions = canOrder ? (product.offers || []).map(offer => Number(offer.qty)) : [];
+  const options = [...new Set([...promotionalOptions, ...standardOptions.map(Number)])]
+    .filter(qty => Number.isInteger(qty) && qty > 0 && qty <= 99).slice(0, 3);
   const buttons = options.map(qty => {
     const quantity = Number(qty);
     const validQuantity = Number.isInteger(quantity) && quantity > 0 && quantity <= 99;
@@ -703,7 +711,7 @@ function cartFlex(state) {
     .map((item, index) => `${index + 1}. ${item.name} × ${item.qty}${item.unit}${!item.trial && Number(item.total) > 0 ? `｜${money(item.total)}` : ""}`)
     .join("\n\n");
 
-  return buildCartCard(`選購明細：\n${lines}\n\n金額、折扣及運費由專人確認（送出不代表訂單成立）\n\n出貨說明：${orderNoticeForCart(state.cart)}`, [
+  return buildCartCard(`選購明細：\n${lines}\n\n${cartSubtotalNotice(state.cart)}（送出不代表訂單成立）\n\n出貨說明：${orderNoticeForCart(state.cart)}`, [
     { label: "送出選購需求", text: "開始結帳" },
     { label: "繼續選購", text: "看產品" },
     { label: "清空購物車", text: "清空購物車" },
@@ -1208,11 +1216,18 @@ function startCheckout(state) {
   return flexCard("第一步｜收件姓名", "請輸入收件人姓名，例如 王先生。", [{ label: "取消", text: "取消" }]);
 }
 
+function cartSubtotalNotice(cart) {
+  if (!cart.length || cart.some(item => item.trial || !Number.isFinite(Number(item.total)) || Number(item.total) <= 0)) {
+    return "金額及運費由專人確認";
+  }
+  return `商品小計：${money(cartTotal(cart))}（未含運費）；配送及付款由專人確認`;
+}
+
 function orderSummary(state) {
   const checkout = state.checkout;
   return flexCard(
     "確認選購需求",
-    `購買商品：\n${state.cart.map(item => `${item.name} × ${item.qty}${item.unit}`).join("\n")}\n\n金額／優惠／運費：專人確認（尚未成立訂單）\n姓名：${checkout.name}\n電話：${checkout.phone}\n付款：${checkout.payment}\n配送：${checkout.shipping}\n地址／門市：${checkout.address}\n\n${orderNoticeForCart(state.cart)}`,
+    `購買商品：\n${state.cart.map(item => `${item.name} × ${item.qty}${item.unit}`).join("\n")}\n\n${cartSubtotalNotice(state.cart)}（尚未成立訂單）\n姓名：${checkout.name}\n電話：${checkout.phone}\n付款：${checkout.payment}\n配送：${checkout.shipping}\n地址／門市：${checkout.address}\n\n${orderNoticeForCart(state.cart)}`,
     [
       { label: "確認送出", text: "確認送出" },
       { label: "取消", text: "取消" },
