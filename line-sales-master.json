@@ -1,5 +1,5 @@
 {
-  "version": "2026-10-18-line-commerce-policy-v2",
+  "version": "2026-11-29-user-confirmed-retail-prices",
   "source": "仙加味目前核准公開產品、正式規格、成分與使用資料、LINE目前銷售資訊、試喝與產品別出貨政策；公開產品清單依最新正式權威動態擴充，不以目前產品數量或龜鹿系列作永久限制；產品圖片由正式核准產品圖權威提供，不得自行重畫或以舊圖阻擋新品。",
   "products": {
     "guilu-gao": {
@@ -33,14 +33,15 @@
         "膏"
       ],
       "offers": [],
-      "priceLabel": "NT$2,000／罐",
+      "priceLabel": "NT$1,800／罐",
       "quoteOnly": false,
       "fulfillmentType": "ready-stock",
       "fulfillmentNotice": "本產品為預先製作備貨商品；訂單資料與付款方式確認後，依現貨狀況安排出貨，物流配送時間另計。",
       "productionLeadTime": null,
       "readyStock": true,
       "physicalScalePolicy": "約寬51×高78mm；六角玻璃罐只允許等比例縮放，不改罐型、金色蓋或標籤比例。",
-      "price": 2000
+      "price": 1800,
+      "originalPrice": 2100
     },
     "guilu-drink-30": {
       "name": "龜鹿飲30cc玻璃罐",
@@ -81,7 +82,13 @@
         "小玻璃罐",
         "玻璃罐"
       ],
-      "offers": [],
+      "offers": [
+        {
+          "qty": 11,
+          "total": 600,
+          "label": "買10送1"
+        }
+      ],
       "priceLabel": "NT$60／罐",
       "quoteOnly": false,
       "fulfillmentType": "made-to-order-drink",
@@ -130,7 +137,13 @@
         "180cc",
         "鋁袋"
       ],
-      "offers": [],
+      "offers": [
+        {
+          "qty": 11,
+          "total": 2000,
+          "label": "買10送1"
+        }
+      ],
       "priceLabel": "NT$200／包",
       "quoteOnly": false,
       "fulfillmentType": "made-to-order-drink",
