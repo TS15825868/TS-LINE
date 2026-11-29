@@ -450,7 +450,9 @@ async function reply(token, messages) {
 
 function productBubble(product) {
   const retailPrice = Number(product.price);
-  const priceLine = "金額、優惠與折扣由專人確認";
+  const orderable = product.quoteOnly !== true && Number.isFinite(retailPrice) && retailPrice > 0;
+  const priceLine = orderable ? (product.priceLabel || `售價 ${money(retailPrice)}／${orderUnit(product)}`) : "金額、優惠與折扣由專人確認";
+  const offers = orderable ? (product.offers || []) : [];
   const productUrl = absoluteUrl(product.page || "products.html");
   const productImage = absoluteUrl(product.image || "images/logo.png");
 
@@ -475,11 +477,13 @@ function productBubble(product) {
         { type: "text", text: product.displayName, weight: "bold", size: "xl", color: "#7B1E1E", wrap: true },
         {
           type: "text",
-          text: `規格：${productSpecText(product)}\n${product.purpose ? `用途方向：${product.purpose}\n` : ""}${priceLine}`,
+          text: `規格：${productSpecText(product)}`,
           size: "sm",
           color: "#555555",
           wrap: true,
         },
+        { type: "text", text: priceLine, weight: "bold", color: "#7B1E1E", size: "sm", wrap: true },
+        ...(offers.length ? [{ type: "text", text: offers.map(offer => `${offer.label}｜${money(offer.total)}／${offer.qty}${orderUnit(product)}`).join("\n"), size: "xs", color: "#8C4719", wrap: true }] : []),
         { type: "text", text: product.fulfillmentType === "made-to-order-drink" ? "接單製作，約 5～7 個工作天出貨；配送時間另計。" : "依現貨安排出貨，配送時間另計。", size: "xs", color: "#666666", wrap: true },
       ],
     },
@@ -492,12 +496,12 @@ function productBubble(product) {
           type: "button",
           style: "primary",
           color: "#7B1E1E",
-          action: { type: "message", label: "選擇數量", text: `選擇數量｜${product.id}` },
+          action: { type: "message", label: orderable ? "選擇數量" : "詢問價格", text: `選擇數量｜${product.id}` },
         },
         {
           type: "button",
           style: "secondary",
-          action: { type: "uri", label: "商品詳細介紹", uri: productUrl },
+          action: { type: "uri", label: "官網完整介紹", uri: productUrl },
         },
         {
           type: "button",
@@ -608,7 +612,7 @@ function purchaseServiceReply(state = {}) {
 }
 
 function priceCarousel() {
-  return textMsg("商品金額、優惠、折扣與運費均由仙加味 LINE 專人確認。請先選商品及數量。", [{ label: "看產品", text: "看產品" }, { label: "人工客服", text: "我要人工客服" }]);
+  return productCarousel();
 }
 
 function orderUnit(product) {
@@ -630,7 +634,7 @@ function qtyMenu(product) {
     if (!validQuantity) return null;
     const total = canOrder ? calcItem(product, quantity).total : 0;
     return {
-      label: `${quantity}${orderUnit(product)}`,
+      label: `${quantity}${orderUnit(product)}${canOrder ? `｜${money(total)}` : ""}`,
       text: `${canOrder ? "加入購物車" : "詢價數量"}｜${product.id}｜${quantity}`
     };
   }).filter(Boolean);
@@ -696,7 +700,7 @@ function cartFlex(state) {
   }
 
   const lines = state.cart
-    .map((item, index) => `${index + 1}. ${item.name} × ${item.qty}${item.unit}`)
+    .map((item, index) => `${index + 1}. ${item.name} × ${item.qty}${item.unit}${!item.trial && Number(item.total) > 0 ? `｜${money(item.total)}` : ""}`)
     .join("\n\n");
 
   return buildCartCard(`選購明細：\n${lines}\n\n金額、折扣及運費由專人確認（送出不代表訂單成立）\n\n出貨說明：${orderNoticeForCart(state.cart)}`, [
