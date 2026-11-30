@@ -75,9 +75,9 @@ for (const id of visibleIds) {
   if (approved) assert.equal(byId[id].price, Number(sales.price), `${id} LINE 末端售價應與銷售母資料一致`);
   else assert.equal(byId[id].price, undefined, `${id} 未核准售價不得公開`);
 }
-assert.deepEqual(byId["guilu-drink-30"].offers, []);
+assert.deepEqual(byId["guilu-drink-30"].offers, salesMaster.products["guilu-drink-30"].offers || [], "優惠方案應與當前正式銷售母本一致");
 assert.match(byId["guilu-drink-180"].physicalScalePolicy, /0\.60.*0\.68|狹長直立鋁袋/i);
-assert.deepEqual(byId["guilu-drink-180"].offers, []);
+assert.deepEqual(byId["guilu-drink-180"].offers, salesMaster.products["guilu-drink-180"].offers || [], "優惠方案應與當前正式銷售母本一致");
 for (const id of ["guilu-tangkuai", "guilu-jiao"]) {
   assert.ok(!visibleIds.includes(id), `${id}目前暫緩對外，不得回流公開產品卡`);
   assert.ok(!byId[id], `${id}不得顯示在LINE顧客產品卡`);
