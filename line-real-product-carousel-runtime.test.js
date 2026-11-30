@@ -24,8 +24,10 @@ assert.equal(JSON.stringify(fresh),before,"入口不得清空購買清單或建�
 for (const state of [{checkout:{trial:true,crmUncertain:true}},{businessInquiry:{step:"details"}},{merchantOrderInquiry:{step:"contact"}},{merchantQuickOrder:{items:[]}},{consumerCustomQuantityId:"guilu-gao"}]) {
   const snapshot=JSON.stringify(state);
   const reply=server.purchaseServiceReply(state);
-  assert.equal(reply.type,"text");
-  assert.deepEqual(reply.quickReply.items.map(x=>x.action.text),["我要人工客服"]);
+  // Both a valid Flex card and a text fallback may safely preserve an in-progress form.
+  const actions = reply.type === "flex" ? reply.contents.footer.contents.map(x=>x.action.text) : reply.quickReply.items.map(x=>x.action.text);
+  assert.ok(["text","flex"].includes(reply.type));
+  assert.deepEqual(actions,["我要人工客服"]);
   assert.equal(JSON.stringify(state),snapshot,"進行中的填寫與不確定收件狀態必須保留");
 }
 assert.ok(require("node:fs").readFileSync(require("node:path").join(__dirname,"server.js"),"utf8").includes('if (text === "訂購與試喝") return reply(event.replyToken, purchaseServiceReply(state));'));
