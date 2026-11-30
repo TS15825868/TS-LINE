@@ -73,14 +73,6 @@ const specs = {
   "guilu-jiao":"600g （1斤）／盒｜32塊裝",
   "luerong-fen":"75g／罐"
 };
-const prices = {
-  "guilu-gao":1800,
-  "guilu-drink-30":60,
-  "guilu-drink-180":200,
-  "guilu-tangkuai":1600,
-  "guilu-jiao":9600,
-  "luerong-fen":2000
-};
 for (const id of visibleIds) {
   assert.ok(official[id], `${id} 缺少目前正式產品權威`);
   assert.ok(byId[id], `${id} 缺少LINE runtime產品資料`);
@@ -111,8 +103,20 @@ for (const id of requiredCurrentIds.filter((id) => !id.startsWith("guilu-drink-"
   assert.equal(byId[id].productionLeadTime, null, `${id}不得套用龜鹿飲交期`);
   assert.equal(byId[id].readyStock, true, `${id}必須維持備貨商品`);
 }
-assert.deepEqual(byId["guilu-drink-30"].offers, []);
-assert.deepEqual(byId["guilu-drink-180"].offers, []);
+// Compare the runtime to the latest approved master, not a retired empty promotion list.
+const currentSales = require("./line-sales-master.json");
+const currentFaq = require("./data/approved-sales-faq-20261018.json");
+for (const id of requiredCurrentIds) {
+  const sale = currentSales.products[id];
+  if (sale?.quoteOnly === false && Number(sale.price)>0) {
+    assert.equal(byId[id].price, Number(sale.price), id + " runtime sale price");
+    assert.equal(byId[id].originalPrice, sale.originalPrice ?? undefined, id + " original price");
+    assert.deepEqual(byId[id].offers, sale.offers || [], id + " current approved offers");
+    assert.equal(currentFaq.confirmedStandardRetailTWD[id], sale.price, id + " FAQ sale price");
+    assert.deepEqual(currentFaq.confirmedOffers[id], sale.offers || [], id + " FAQ offers");
+  }
+}
+assert.equal(currentFaq.version,currentSales.version,"FAQ必須隨已核准銷售母本更新");
 
 const trial = data.trialCampaign || {};
 assert.equal(trial.contents, "30cc小玻璃罐×3罐");

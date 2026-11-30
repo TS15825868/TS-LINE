@@ -1,8 +1,8 @@
 {
-  "version": "2026-10-18",
+  "version": "2026-11-29-user-confirmed-retail-prices",
   "brand": "仙加味",
   "scope": "LINE OA customer-service verified product answers",
-  "publicationRule": "僅已確認正式公開商品可供顧客查詢；其他品項由人工核對，禁止自動給出歷史價、藥品用法或療效",
+  "publicationRule": "以 line-sales-master.json 最新使用者確認價格及有效優惠為準；歷史價格不得回流。官網與公開社群不公開售價；LINE OA 一對一可顯示正式售價及有效優惠。其他品項及供貨條件依正式權威核對。",
   "entries": [
     {
       "keywords": [
@@ -10,7 +10,7 @@
         "龜鹿膏價格"
       ],
       "product": "龜鹿膏",
-      "answer": "仙加味龜鹿膏 100g／罐，標準售價 NT$2,000。各診所可能有個別優惠，請以該通路當次報價為準。"
+      "answer": "仙加味龜鹿膏 100g／罐，原價 NT$2,100，售價 NT$1,800／罐。"
     },
     {
       "keywords": [
@@ -19,7 +19,7 @@
         "玻璃罐"
       ],
       "product": "龜鹿飲30cc玻璃罐",
-      "answer": "仙加味龜鹿飲 30cc 小玻璃裸罐，無貼紙，NT$60／罐。每日 1～2 罐，可溫熱飲用；接單後製作，約 5～7 個工作天出貨。"
+      "answer": "仙加味龜鹿飲30cc玻璃罐 30cc／罐（小玻璃罐），售價 NT$60／罐。買10送1（11罐NT$600）。接單後製作，約5～7個工作天出貨，物流配送時間另計。"
     },
     {
       "keywords": [
@@ -28,7 +28,7 @@
         "鋁袋"
       ],
       "product": "龜鹿飲180cc鋁袋",
-      "answer": "仙加味龜鹿飲 180cc／包，正式鋁袋包裝，NT$200／包。每日 1 包，可溫熱飲用；接單後製作，約 5～7 個工作天出貨。"
+      "answer": "仙加味龜鹿飲180cc鋁袋 180cc／包（鋁袋），售價 NT$200／包。買10送1（11包NT$2,000）。接單後製作，約5～7個工作天出貨，物流配送時間另計。"
     },
     {
       "keywords": [
@@ -36,7 +36,7 @@
         "鹿茸粉價格"
       ],
       "product": "鹿茸粉",
-      "answer": "仙加味鹿茸粉 75g／罐，標準售價 NT$2,000。歷史九折價 NT$1,800 不代表目前活動仍有效，當次優惠請向客服確認。"
+      "answer": "仙加味鹿茸粉 75g／罐，售價 NT$2,000／罐。"
     },
     {
       "keywords": [
@@ -75,7 +75,7 @@
   ],
   "partnerCatalogSource": "partner-inquiry-catalog.json",
   "confirmedStandardRetailTWD": {
-    "guilu-gao": 2000,
+    "guilu-gao": 1800,
     "guilu-drink-30": 60,
     "guilu-drink-180": 200,
     "luerong-fen": 2000
@@ -88,5 +88,24 @@
     "piecesPerBox": 10,
     "gramsPerPiece": 3
   },
-  "partnerBrandReplyPolicy": "其他廠牌商品保留原廠品牌與正式商品名稱；客服自然回答，不冠仙加味、不暗示自製、代理或獨家。平台經營者仍為仙加味。"
+  "partnerBrandReplyPolicy": "其他廠牌商品保留原廠品牌與正式商品名稱；客服自然回答，不冠仙加味、不暗示自製、代理或獨家。平台經營者仍為仙加味。",
+  "salesAuthority": "line-sales-master.json",
+  "confirmedOffers": {
+    "guilu-gao": [],
+    "guilu-drink-30": [
+      {
+        "qty": 11,
+        "total": 600,
+        "label": "買10送1"
+      }
+    ],
+    "guilu-drink-180": [
+      {
+        "qty": 11,
+        "total": 2000,
+        "label": "買10送1"
+      }
+    ],
+    "luerong-fen": []
+  }
 }

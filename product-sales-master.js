@@ -80,25 +80,33 @@ function rootCombos(comboOffers = []) {
 }
 
 function normalizeProductOffers(product, override = {}) {
-  const raw = Array.isArray(override.offers) ? override.offers : (Array.isArray(product.offers) ? product.offers : []);
-  const price = Number(override.price ?? product.price ?? 0);
+  // Only the current approved sales master can authorize a promotion.
+  // Never fall back to an older catalog or silently rewrite a confirmed label/quantity.
+  const raw = Array.isArray(override.offers) ? override.offers : [];
+  const price = Number(override.price ?? 0);
   const offers = [];
   const promotionTexts = [];
   for (const entry of raw) {
     if (entry && typeof entry === "object") {
-      const qty = Number(entry.qty || 0);
-      const total = Number(entry.total || 0);
-      const label = String(entry.label || "").trim().replace(/買\s*10\s*送\s*2/g, "買10送1");
-      if (qty > 0 && total >= 0 && label) offers.push({qty: label === "買10送1" ? 11 : qty, total, label});
+      const qty = Number(entry.qty), total = Number(entry.total);
+      const label = String(entry.label || "").trim();
+      if (Number.isSafeInteger(qty) && qty > 0 && Number.isSafeInteger(total) && total >= 0 && label) {
+        offers.push({qty,total,label});
+      }
       continue;
     }
-    const originalLabel = String(entry || "").trim();
-    if (!originalLabel) continue;
-    const label = originalLabel.replace(/買\s*10\s*送\s*2/g, "買10送1");
-    promotionTexts.push(label);
-    if (/買\s*10\s*送\s*1/.test(label) && price > 0) offers.push({qty: 11, total: price * 10, label: "買10送1"});
+    const label = String(entry || "").trim();
+    if (!label) continue;
+    const match = label.match(/^買\s*(\d+)\s*送\s*(\d+)$/);
+    if (match && Number.isSafeInteger(price) && price > 0) {
+      const paid = Number(match[1]), gift = Number(match[2]);
+      if (paid > 0 && gift > 0 && Number.isSafeInteger(paid+gift) && Number.isSafeInteger(price*paid)) {
+        promotionTexts.push(label);
+        offers.push({qty:paid+gift,total:price*paid,label});
+      }
+    }
   }
-  return {offers, promotionTexts};
+  return {offers,promotionTexts};
 }
 
 function salesOverride(override = {}) {
@@ -206,6 +214,9 @@ function applyMaster(data) {
       Number.isFinite(verifiedPrice) && verifiedPrice > 0;
     if (retailApproved) {
       merged.price = verifiedPrice;
+      for (const key of ["originalPrice","originalPriceText","priceText"]) {
+        if (rawOverride[key] === undefined || rawOverride[key] === null) delete merged[key];
+      }
       merged.quoteOnly = false;
       merged.priceLabel = String(rawOverride.priceLabel || "末端售價");
       merged.offers = normalized.offers;
