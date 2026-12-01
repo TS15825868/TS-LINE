@@ -2103,6 +2103,14 @@ async function handleMessage(event) {
     return reply(event.replyToken, productMenuReply());
   }
 
+  // Resolve only explicit singular follow-up questions, never guess a product.
+  const followup = text.match(/^(?:那|這個|它)(?:個)?(?:的)?(多少錢|價格|售價|怎麼用|怎麼吃|使用方式|食用方式)[？?。！!]*$/);
+  if (followup && !state.businessInquiry && !state.merchantOrderInquiry && !state.merchantQuickOrder &&
+      state.lastProductId && Date.now()-state.lastProductAt < 30*60*1000) {
+    const recent = getProduct(state.lastProductId);
+    if (recent) return reply(event.replyToken, /怎麼用|怎麼吃|使用方式|食用方式/.test(followup[1])
+      ? usageReply(recent) : {type:"flex",altText:recent.displayName,contents:productBubble(recent)});
+  }
   if (/^(價格方案|價格|售價|價錢|多少錢|優惠)$/.test(text)) {
     return reply(event.replyToken, priceCarousel());
   }
@@ -2198,6 +2206,10 @@ async function handleMessage(event) {
 
   const product = detectProduct(text);
   if (product) {
+    // Do not carry ambiguous multi-product comparisons into later questions.
+    const mentions = [ /龜鹿膏/, /鹿茸粉/, /30cc|玻璃罐|玻璃瓶/, /180cc|鋁袋/ ].filter(pattern=>pattern.test(text)).length;
+    state.lastProductId = mentions === 1 ? product.id : null;
+    state.lastProductAt = Date.now();
     if (/怎麼用|使用方式|食用方式|成分/.test(text)) return reply(event.replyToken, usageReply(product));
     return reply(event.replyToken, { type: "flex", altText: product.displayName, contents: productBubble(product) });
   }

@@ -13,3 +13,7 @@ console.log("PASS ordinary chat and attachments remain silent; follow welcome an
 
 assert.match(message,/state\.lastHumanWaitAt<60\*60\*1000/);
 assert.match(message,/將由專人接續回覆/);
+
+assert.match(message,/Date\.now\(\)-state\.lastProductAt < 30\*60\*1000/);
+assert.match(message,/mentions === 1 \? product\.id : null/);
+assert.match(message,/!state\.businessInquiry && !state\.merchantOrderInquiry && !state\.merchantQuickOrder/);
