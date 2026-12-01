@@ -7,6 +7,9 @@ assert.ok(message.length>1000);
 assert.doesNotMatch(message,/您好，歡迎來到仙加味/);
 assert.match(message,/if \(event\.message\.type !== "text"\) \{[\s\S]*?return true;/);
 assert.match(message,/return true;\s*\}\s*$/);
-assert.match(source,/event\.type === "follow"\) \{\s*result = await reply\(event\.replyToken, mascotWelcomeReply\(\)\)/);
+assert.match(source,/event\.type === "follow"\) \{\s*result = event\.follow\?\.isUnblocked === true \? true : await reply\(event\.replyToken, mascotWelcomeReply\(\)\)/);
 assert.match(message,/text === "訂購與試喝"/);
 console.log("PASS ordinary chat and attachments remain silent; follow welcome and explicit service routes preserved");
+
+assert.match(message,/state\.lastHumanWaitAt<60\*60\*1000/);
+assert.match(message,/將由專人接續回覆/);

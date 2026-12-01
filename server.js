@@ -2206,8 +2206,16 @@ async function handleMessage(event) {
     return reply(event.replyToken, recommendReply());
   }
 
-  // Unrecognized conversation belongs to human support. Only follow events
-  // send the welcome message; never inject a product menu into ordinary chat.
+  // Only clear requests for help receive an acknowledgement; casual chat stays silent.
+  if (/^(?:你好|您好|哈囉|嗨|hello|hi|在嗎|在不在|方便問一下嗎)[！!。？?\s]*$/i.test(text)) {
+    return reply(event.replyToken,textMsg("您好，請問有什麼需要協助的呢？"));
+  }
+  if (/[？?]$|請問|想詢問|有消息了嗎|訂單進度|何時到貨|幫忙確認/.test(text)) {
+    const now=Date.now();
+    if (state.lastHumanWaitAt && now-state.lastHumanWaitAt<60*60*1000) return true;
+    state.lastHumanWaitAt=now;
+    return reply(event.replyToken,textMsg("您好，已收到您的訊息，將由專人接續回覆。"));
+  }
   return true;
 }
 
@@ -2239,7 +2247,7 @@ async function handleEvent(event) {
       // Never allocate a shared cart or accept personal order fields in groups.
       result = await replyNonPrivateCustomerEvent(event);
     } else if (event.type === "follow") {
-      result = await reply(event.replyToken, mascotWelcomeReply());
+      result = event.follow?.isUnblocked === true ? true : await reply(event.replyToken, mascotWelcomeReply());
     } else if (event.type === "postback") {
       result = await handleLegacyPostback(event);
     } else if (event.type === "message") {
