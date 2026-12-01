@@ -2259,7 +2259,15 @@ async function handleEvent(event) {
       // Never allocate a shared cart or accept personal order fields in groups.
       result = await replyNonPrivateCustomerEvent(event);
     } else if (event.type === "follow") {
-      result = event.follow?.isUnblocked === true ? true : await reply(event.replyToken, mascotWelcomeReply());
+      const friendState = event.source?.type === "user" && event.source.userId ? getState(event.source.userId) : null;
+      // LINE marks unblock events explicitly. Missing metadata is not proof of
+      // a first-time friend; fail silent rather than repeat the welcome.
+      if (!friendState || event.follow?.isUnblocked !== false || friendState.welcomeAttempted) {
+        result = true;
+      } else {
+        friendState.welcomeAttempted = true;
+        result = await reply(event.replyToken, mascotWelcomeReply());
+      }
     } else if (event.type === "postback") {
       result = await handleLegacyPostback(event);
     } else if (event.type === "message") {
