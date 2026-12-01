@@ -2225,6 +2225,7 @@ async function handleMessage(event) {
   if (/[？?]$|請問|想詢問|有消息了嗎|訂單進度|何時到貨|幫忙確認/.test(text)) {
     const now=Date.now();
     if (state.lastHumanWaitAt && now-state.lastHumanWaitAt<60*60*1000) return true;
+    if (customerReceipts.enabled() && !await customerReceipts.claim("human_wait", event.source.userId)) return true;
     state.lastHumanWaitAt=now;
     return reply(event.replyToken,textMsg("您好，已收到您的訊息，將由專人接續回覆。"));
   }
@@ -2247,6 +2248,8 @@ function recordCustomerReplyTiming(event,startedAt,accepted){
   lastCustomerResponseAccepted=accepted===true;
   if((eventToAckMs??handlerMs)>8000)slowCustomerEventCount++;
 }
+const customerReceipts = require("./line-customer-receipts");
+
 async function handleEvent(event) {
   lastWebhookAt = new Date().toISOString();
   if (!beginWebhookEvent(event)) return Promise.resolve();
@@ -2266,7 +2269,8 @@ async function handleEvent(event) {
         result = true;
       } else {
         friendState.welcomeAttempted = true;
-        result = await reply(event.replyToken, mascotWelcomeReply());
+        const claimed = !customerReceipts.enabled() || await customerReceipts.claim("welcome", event.source.userId);
+        result = !claimed || await reply(event.replyToken, mascotWelcomeReply());
       }
     } else if (event.type === "postback") {
       result = await handleLegacyPostback(event);
