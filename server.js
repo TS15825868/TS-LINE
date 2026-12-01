@@ -2206,13 +2206,9 @@ async function handleMessage(event) {
     return reply(event.replyToken, recommendReply());
   }
 
-  return reply(
-    event.replyToken,
-    textMsg(
-      `您好，歡迎來到仙加味。\n\n${MIXED_ORDER_NOTICE}\n\n您可以直接輸入產品名稱、價格、怎麼選、搭配組合、怎麼使用、品牌故事、購物車或人工客服。`,
-      mainQuick()
-    )
-  );
+  // Unrecognized conversation belongs to human support. Only follow events
+  // send the welcome message; never inject a product menu into ordinary chat.
+  return true;
 }
 
 function recordCustomerReplyTiming(event,startedAt,accepted){
