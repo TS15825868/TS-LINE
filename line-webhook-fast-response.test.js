@@ -143,7 +143,8 @@ for(const evt of [
 assert.match(source,/if \(\(event\.type === "message" \|\| event\.type === "postback"\) &&\s+!isPrivateCustomerEvent\(event\)\)/);
 assert.match(source,/result = await replyNonPrivateCustomerEvent\(event\)/);
 assert.doesNotMatch(source,/getState\(event\.source\.userId \|\| "anonymous"\)/);
-assert.equal((source.match(/getState\(event\.source\.userId\)/g)||[]).length,2);
+assert.equal((source.match(/getState\(event\.source\.userId\)/g)||[]).length,3);
+assert.match(source,/const friendState = isPrivateCustomerEvent\(event\) \? getState\(event\.source\.userId\) : null;/);
 
 
 // Safe free FAQ must use existing approved facts and leave unrelated,
