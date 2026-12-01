@@ -15,6 +15,7 @@ const fs = require("fs");
 const path = require("path");
 const { isSensitiveHealthQuestion, isExplicitDoctorReferralRequest, isEmergencyHealthQuestion } = require("./medical-referral-policy");
 const ownerAlert = require("./line-owner-alert-runtime");
+const customerReceipts = require("./line-customer-receipts");
 const storeLocationPolicy = require("./line-store-location-policy");
 const { withLineLoadingIndicator } = require("./line-chat-loading");
 const { matchApprovedFaq } = require("./line-approved-faq-runtime");
@@ -2248,7 +2249,6 @@ function recordCustomerReplyTiming(event,startedAt,accepted){
   lastCustomerResponseAccepted=accepted===true;
   if((eventToAckMs??handlerMs)>8000)slowCustomerEventCount++;
 }
-const customerReceipts = require("./line-customer-receipts");
 
 async function handleEvent(event) {
   lastWebhookAt = new Date().toISOString();
