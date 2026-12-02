@@ -17,6 +17,7 @@ const { isSensitiveHealthQuestion, isExplicitDoctorReferralRequest, isEmergencyH
 const { hasUnavailableCombo } = require("./line-order-cart");
 const ownerAlert = require("./line-owner-alert-runtime");
 const customerReceipts = require("./line-customer-receipts");
+const supportTopics = require("./line-support-topics");
 const storeLocationPolicy = require("./line-store-location-policy");
 const { withLineLoadingIndicator } = require("./line-chat-loading");
 const { matchApprovedFaq } = require("./line-approved-faq-runtime");
@@ -2241,6 +2242,7 @@ async function handleMessage(event) {
   }
   if (/[？?]$|請問|想詢問|有消息了嗎|訂單進度|何時到貨|幫忙確認/.test(text)) {
     const now=Date.now();
+    void supportTopics.record(event.webhookEventId, text);
     if (state.lastHumanWaitAt && now-state.lastHumanWaitAt<60*60*1000) return true;
     if (customerReceipts.enabled() && !await customerReceipts.claim("human_wait", event.source.userId)) return true;
     state.lastHumanWaitAt=now;
