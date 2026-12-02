@@ -19,11 +19,15 @@ function itemId(item = {}) {
 function comboForItem(item = {}) {
   const id = itemId(item);
   if (comboMap.has(id)) return comboMap.get(id);
-  const explicitIndex = Number(item.comboIndex);
-  if (Number.isInteger(explicitIndex) && explicitIndex >= 0 && combos[explicitIndex]) return combos[explicitIndex];
   const match = id.match(/^combo-(\d+)$/);
-  if (match && combos[Number(match[1])]) return combos[Number(match[1])];
+  const index = item.comboIndex ?? (match ? Number(match[1]) : null);
+  const candidate = Number.isInteger(index) ? combos[index] : null;
+  if (candidate && item.name === candidate.name) return candidate;
   return null;
+}
+
+function hasUnavailableCombo(cart = []) {
+  return cart.some(item => (Number.isInteger(item.comboIndex) || /^combo-\d+$/.test(itemId(item))) && !comboForItem(item));
 }
 
 function itemName(item = {}) {
@@ -123,4 +127,4 @@ function expandCart(cart = []) {
   }));
 }
 
-module.exports = { displayCart, expandCart, comboForItem, productPrice };
+module.exports = { displayCart, expandCart, comboForItem, hasUnavailableCombo, productPrice };

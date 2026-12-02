@@ -76,7 +76,7 @@ function verifyGasFailures(cart){
  const checkoutSource=source.slice(source.indexOf('function trialCheckoutHold('),source.indexOf('async function handleLegacyPostback('));
  const buildContext=(result)=>{
    let calls=0;
-   const ctx={require,console,orderNoticeForCart:()=>'',cartTotal:()=>60,
+   const ctx={require,console,hasUnavailableCombo:require('./line-order-cart').hasUnavailableCombo,orderNoticeForCart:()=>'',cartTotal:()=>60,
      publicCatalog:{current:()=>[]},mainQuick:()=>[],textMsg:(text,buttons)=>({text,buttons}),flexCard:(title,text,buttons)=>({title,text,buttons}),
      reply:async(_token,card)=>card,withLineLoadingIndicator:async(_event,fn)=>fn(),
      CRM_URL:'https://offline.invalid',CRM_TIMEOUT_MS:100,AbortController,setTimeout,clearTimeout,

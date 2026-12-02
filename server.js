@@ -14,6 +14,7 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const { isSensitiveHealthQuestion, isExplicitDoctorReferralRequest, isEmergencyHealthQuestion } = require("./medical-referral-policy");
+const { hasUnavailableCombo } = require("./line-order-cart");
 const ownerAlert = require("./line-owner-alert-runtime");
 const customerReceipts = require("./line-customer-receipts");
 const storeLocationPolicy = require("./line-store-location-policy");
@@ -708,6 +709,13 @@ function cartFlex(state) {
     ]);
   }
 
+  if (hasUnavailableCombo(state.cart)) {
+    return buildCartCard("清單含有目前無法選購的舊組合。請先移除舊組合，或聯絡人工客服協助確認。", [
+      { label: "人工客服", text: "我要人工客服" },
+      { label: "移除舊組合", text: "移除舊組合" },
+    ]);
+  }
+
   const lines = state.cart
     .map((item, index) => `${index + 1}. ${item.name} × ${item.qty}${item.unit}${!item.trial && Number(item.total) > 0 ? `｜${money(item.total)}` : ""}`)
     .join("\n\n");
@@ -1211,6 +1219,7 @@ function startTrialCheckout(state, shippingChoice) {
 }
 
 function startCheckout(state) {
+  if (hasUnavailableCombo(state.cart)) return cartFlex(state);
   const hold = trialCheckoutHold(state);
   if (hold) return trialCheckoutHoldReply(hold);
   state.checkout = { step: "name", name: "", phone: "", payment: "", shipping: "", address: "" };
@@ -1358,6 +1367,7 @@ async function continueCheckout(event, state, text) {
     if (text !== "確認送出") return reply(event.replyToken, orderSummary(state));
 
     if (checkout.sending) return reply(event.replyToken, textMsg("訂單正在確認中，請稍候，不需要重複送出。"));
+    if (hasUnavailableCombo(state.cart)) return reply(event.replyToken, cartFlex(state));
     const finalNotice = orderNoticeForCart(state.cart);
     // 一般購物需求只交人工報價，不送未確認金額至正式 CRM 訂單。
     if (!checkout.trial) {
@@ -1958,6 +1968,12 @@ async function handleMessage(event) {
     return reply(event.replyToken, healthQuestionIntakeReply());
   }
 
+  if (text === "移除舊組合" && hasUnavailableCombo(state.cart)) {
+    if (state.checkout?.sending) return reply(event.replyToken, textMsg("需求正在送出，請稍候。"));
+    state.cart = state.cart.filter(item => !hasUnavailableCombo([item]));
+    state.checkout = null;
+    return reply(event.replyToken, cartFlex(state));
+  }
   if (state.checkout) return continueCheckout(event, state, text);
 
   if (danshenMenu.variants().some(p => p.name === text)) {
