@@ -18,6 +18,7 @@ const { hasUnavailableCombo } = require("./line-order-cart");
 const ownerAlert = require("./line-owner-alert-runtime");
 const customerReceipts = require("./line-customer-receipts");
 const supportTopics = require("./line-support-topics");
+const supportStats = require("./line-support-stats");
 const storeLocationPolicy = require("./line-store-location-policy");
 const { withLineLoadingIndicator } = require("./line-chat-loading");
 const { matchApprovedFaq } = require("./line-approved-faq-runtime");
@@ -2334,6 +2335,7 @@ async function handleEvent(event) {
   }
 }
 
+app.get(supportStats.path, (req, res) => supportStats.readSupportStats(req, res));
 app.get("/", (_req, res) => {
   res.json({ ok: true, service: "仙加味 LINE OA", version: VERSION, orderOpen: true });
 });
