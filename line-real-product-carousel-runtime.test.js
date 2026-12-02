@@ -21,6 +21,10 @@ assert.equal(services.contents.type, "bubble");
 assert.deepEqual(services.contents.footer.contents.map(x=>x.action.text),
   ["試喝","看產品","查看購買清單","常見問題","我要人工客服"]);
 assert.equal(JSON.stringify(fresh),before,"入口不得清空購買清單或建立訂單");
+const outboundServices=JSON.parse(JSON.stringify(services));
+require("./line-product-card-action-guard").walk(outboundServices);
+assert.deepEqual(outboundServices.contents.footer.contents.map(x=>x.action.text),
+  ["試喝","看產品","查看購買清單","常見問題","我要人工客服"],"outbound guard must preserve all five purchase service actions");
 for (const state of [{checkout:{trial:true,crmUncertain:true}},{businessInquiry:{step:"details"}},{merchantOrderInquiry:{step:"contact"}},{merchantQuickOrder:{items:[]}},{consumerCustomQuantityId:"guilu-gao"}]) {
   const snapshot=JSON.stringify(state);
   const reply=server.purchaseServiceReply(state);
