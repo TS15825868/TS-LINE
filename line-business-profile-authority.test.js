@@ -67,3 +67,10 @@ assert.equal(contact.lineUrl,profile.lineUrl);
 for(const flag of ["publicCompanyPhonePromotion","publicPersonalMobile"])assert.equal(contact[flag],false);
 for(const flag of ["privateBusinessCardContactsRemain","retainLegallyRequiredContactInformation","retainInternalAndCustomerDeliveryContacts","preserveOriginalProductPackaging"])assert.equal(contact[flag],true);
 assert.equal(profile.phoneDisplayVerification,"pending_manager_readback");
+
+const googleContact = require("./config/social-profile-authority-current.json").googleBusinessVerification;
+assert.deepEqual(googleContact,authority.currentSocialProfileAuthority.googleBusinessVerification);
+if(googleContact.phoneVisibility==="manager_hidden_public_pending"){
+  assert.equal(googleContact.contactEvidence.phoneDisplay,"不公開顯示");
+  assert.equal(googleContact.contactEvidence.publicIndependentReadback,false);
+}
