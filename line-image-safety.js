@@ -104,6 +104,11 @@ function sendJpeg(res, body, role) {
   return res.status(200).send(body);
 }
 
+// Use the same approved-catalog validation as the carousel, including original PNG and JPEG photos.
+function partnerImagePath(partner) {
+  return publicCatalog.isValid(partner) ? String(partner.image) : "";
+}
+
 function installImageRoutes(app) {
   core.installImageRoutes(app);
   if (!app || typeof app.get !== "function" || app.locals?.__xjwCurrentFormalMediaRoutes) return;
@@ -119,10 +124,10 @@ function installImageRoutes(app) {
   app.get("/assets/partner-product/:id.jpg", async (req, res) => {
     const id = String(req.params?.id || "").trim();
     const partner = publicCatalog.current().find(item => item.id === id);
-    if (!partner || !/^images\/[a-z0-9_/.?=&-]+\.webp(?:\?.*)?$/i.test(partner.image) || partner.image.includes(".."))
-      return res.status(404).end();
+    const imagePath = partnerImagePath(partner);
+    if (!imagePath) return res.status(404).end();
     try {
-      const source = new URL(partner.image, "https://ts15825868.github.io/xianjiawei/").toString();
+      const source = new URL(imagePath, "https://ts15825868.github.io/xianjiawei/").toString();
       const cached = partnerImageCache.get(id);
       // 新品換圖時不得沿用相同 ID 的舊照片；即使路徑未變，15 分鐘後也會重新取得。
       if (!cached || cached.source !== source || Date.now() - cached.createdAt >= 15 * 60 * 1000) {
@@ -259,6 +264,7 @@ module.exports = {
   formalLineDmImageUrl,
   formalLineTrialImageUrl,
   buildFormalJpeg,
+  partnerImagePath,
   promotionFirstQuantityOptions,
   normalizeProductPhotos,
   installDataReadGuard,

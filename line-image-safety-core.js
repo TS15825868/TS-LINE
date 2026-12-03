@@ -82,7 +82,8 @@ function isBlockedMascotUrl(value) {
 }
 function isCurrentProductHero(value) {
   const url = String(value || "");
-  return CURRENT_FORMAL_PRODUCT_HERO_PATTERN.test(url) || CURRENT_DIRECT_PRODUCT_HERO_PATTERN.test(url);
+  return CURRENT_FORMAL_PRODUCT_HERO_PATTERN.test(url) || CURRENT_DIRECT_PRODUCT_HERO_PATTERN.test(url) ||
+    (url.startsWith(PUBLIC_BASE_URL + "/assets/partner-product/") && /\/assets\/partner-product\/[a-z0-9-]+\.jpg(?:[?#]|$)/i.test(url));
 }
 
 function collectBodyTexts(node, output = []) {

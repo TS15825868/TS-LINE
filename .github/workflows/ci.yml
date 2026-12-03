@@ -4,6 +4,19 @@ name: 仙加味 LINE OA 目前正式版完整驗收
 # 核心 LINE OA 權威／runtime／顧客資料變更時自動驗收；其他一般素材或文件更新不浪費 Actions。
 # 正式規格只由 repo 目前權威與正式測試判斷，不在 workflow 複製第二套舊資料。
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'line-image-safety.js'
+      - 'line-image-safety-core.js'
+      - 'line-product-card-action-guard.js'
+      - 'line-formal-media-route.test.js'
+      - 'line-product-trial-separation.test.js'
+      - 'line-real-product-carousel-runtime.test.js'
+      - 'server.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ci.yml'
   workflow_dispatch:
   # Weekly offline audit preserves new-advisory coverage after retiring
   # redundant daily full acceptance while Render pipeline quota is blocked.
@@ -55,7 +68,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: xianjiawei-lineoa-current-release-audit
+  group: xianjiawei-lineoa-current-release-audit-${{ github.event.pull_request.number || 'main' }}
   cancel-in-progress: true
 
 jobs:
@@ -63,8 +76,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout main
+      - name: Checkout tested source
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v5
