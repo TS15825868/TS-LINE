@@ -57,3 +57,13 @@ assert.match(storePolicy, /lineBusinessProfile/, "LINE 公開服務規則必須�
 assert.match(storePolicy, /resolvePublicHours/, "已退役的 Render 環境營業時間不能回流");
 
 console.log("PASS：LINE OA 公開簡介目標、個別服務規則、正式連結及待後台發布狀態一致。");
+
+// General public contact only: customer delivery and legally required numbers remain valid.
+const contact = require("./config/social-profile-authority-current.json").publicContactPolicy;
+assert.deepEqual(contact,authority.currentSocialProfileAuthority.publicContactPolicy);
+assert.deepEqual(contact,profile.publicContactPolicy);
+assert.equal(contact.lineId,profile.lineId);
+assert.equal(contact.lineUrl,profile.lineUrl);
+for(const flag of ["publicCompanyPhonePromotion","publicPersonalMobile"])assert.equal(contact[flag],false);
+for(const flag of ["privateBusinessCardContactsRemain","retainLegallyRequiredContactInformation","retainInternalAndCustomerDeliveryContacts","preserveOriginalProductPackaging"])assert.equal(contact[flag],true);
+assert.equal(profile.phoneDisplayVerification,"pending_manager_readback");
