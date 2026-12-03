@@ -36,4 +36,18 @@ for (const state of [{checkout:{trial:true,crmUncertain:true}},{businessInquiry:
 }
 assert.ok(require("node:fs").readFileSync(require("node:path").join(__dirname,"server.js"),"utf8").includes('if (text === "訂購與試喝") return reply(event.replyToken, purchaseServiceReply(state));'));
 console.log("PASS: 訂購與試喝提供獨立五入口；保留購買清單及進行中表單；不自動建立或送出訂單。");
+const recommend=server.recommendReply();
+assert.equal(recommend.contents.type,"carousel");
+assert.equal(recommend.contents.contents.length,4);
+const textOf=b=>JSON.stringify(b.body);
+assert.match(textOf(recommend.contents.contents[1]),/熱水化開/);
+assert.match(textOf(recommend.contents.contents[1]),/開罐即可飲用/);
+assert.match(textOf(recommend.contents.contents[1]),/儘速飲用完畢/);
+assert.match(textOf(recommend.contents.contents[2]),/攪拌均勻/);
+assert.match(textOf(recommend.contents.contents[2]),/中醫師/);
+assert.deepEqual(recommend.contents.contents[3].footer.contents.map(x=>x.action.text),["試喝","產品詳情｜guilu-drink-30","我要人工客服"]);
+const outboundRecommend=JSON.parse(JSON.stringify(recommend));
+require("./line-product-card-action-guard").walk(outboundRecommend);
+assert.deepEqual(outboundRecommend.contents.contents[3].footer.contents.map(x=>x.action.text),["試喝","產品詳情｜guilu-drink-30","我要人工客服"]);
+assert.doesNotMatch(JSON.stringify(recommend),/龜鹿湯塊|龜鹿膠/);
 process.exit(0);
