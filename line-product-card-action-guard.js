@@ -48,11 +48,14 @@ function collectContentText(node, out = []) {
 }
 
 function detectProductId(bubble) {
-  const text = collectContentText([bubble?.header, bubble?.body].filter(Boolean), []).join("\n");
-  const matched = Object.entries(PRODUCT_PATTERNS)
-    .filter(([, patterns]) => patterns.some((pattern) => pattern.test(text)))
-    .map(([id]) => id);
-  return matched.length === 1 ? matched[0] : "";
+  // Only exact product titles identify a summary card. Body copy may mention other products,
+  // and quantity, checkout, trial and service menus must retain every action.
+  const title = findTitle(bubble).replace(/\s+/g, "");
+  const legacyTitles = { "龜鹿湯塊": "guilu-tangkuai", "龜鹿膠": "guilu-jiao" };
+  for (const [id, product] of Object.entries(PRODUCTS)) {
+    if ([product.name, product.displayName].some(name => name && String(name).replace(/\s+/g, "") === title)) return id;
+  }
+  return Object.prototype.hasOwnProperty.call(legacyTitles, title) ? legacyTitles[title] : "";
 }
 
 function findTitle(bubble) {
@@ -87,6 +90,7 @@ function isSummaryCard(bubble, productId) {
 function normalizeActions(bubble) {
   if (!bubble || bubble.type !== "bubble" || !bubble.footer || bubble.footer.layout !== "vertical") return bubble;
   const productId = detectProductId(bubble);
+  if (!isSummaryCard(bubble, productId)) return bubble;
   const items = Array.isArray(bubble.footer.contents) ? bubble.footer.contents : [];
 
   // 卡片 hero 已是正式產品圖，不再提供額外圖片跳轉。

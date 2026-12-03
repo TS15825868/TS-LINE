@@ -34,3 +34,28 @@ assert.ok(String(safety.formalSourceUrl("dm","guilu-drink-30")).includes("/image
 assert.ok(String(safety.formalSourceUrl("trial")).includes("/images/trial/trial-poster-small-boss-official-v20260814.jpg"));
 
 console.log("PASS：LINE正式啟動分別掛載產品、詳細DM、試喝三種JPEG route；products-v3只保留身份參考，轉檔等比例不裁切。");
+
+
+// Every approved catalog image format must be accepted by the same JPEG route.
+const partnerCatalog = require("./line-public-catalog-runtime");
+const partners = require("./line-partner-public-carousel.json").products;
+for (const partner of partners) {
+  assert.equal(safety.partnerImagePath(partner), partner.image, partner.id + " original approved image must be accepted");
+}
+const sample = partners[0];
+for (const suffix of ["png","jpg","jpeg","webp"]) {
+  const image = "images/catalog/approved." + suffix;
+  assert.equal(safety.partnerImagePath({...sample,image}), image);
+}
+for (const image of ["https://example.com/image.png","//example.com/image.png","images/../secret.png","images/catalog/file.svg","images/catalog/file.png?url=external","images/%2e%2e/secret.png"]) {
+  assert.equal(safety.partnerImagePath({...sample,image}), "", "reject non-catalog image path: " + image);
+}
+assert.equal(safety.partnerImagePath(undefined), "");
+for (const partner of partners) {
+  const url = safety.PUBLIC_BASE_URL + "/assets/partner-product/" + partner.id + ".jpg?v=current";
+  const bubble = {type:"bubble",hero:{type:"image",url},body:{type:"box",contents:[{type:"text",text:"商品使用方式"}]}};
+  assert.equal(safety.isCurrentProductHero(url), true);
+  safety.applyImageSafety(bubble);
+  assert.equal(bubble.hero.url, url, "partner original must not become a generic scene");
+}
+assert.equal(safety.isCurrentProductHero("https://example.invalid/assets/partner-product/item.jpg"), false);
