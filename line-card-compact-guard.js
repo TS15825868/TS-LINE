@@ -108,24 +108,13 @@ function setDescription(bubble, text, maxLines = 5) {
   return true;
 }
 
+// Mobile presentation must never replace the current server-generated product facts.
 function usageSummary(title, fallback) {
-  if (/產品使用方式導覽/.test(title)) return "先選產品看重點用法；完整成分、保存與出貨資訊請點「完整介紹」。";
-  if (/龜鹿膏/.test(title)) return "食用時間依個人習慣與作息安排\n初次可先從半匙開始\n可直接食用或加入約100～300mL熱水化開";
-  if (/30\s*cc/i.test(title)) return "每日 1–2 罐\n開罐即可飲用\n可隔水加熱或溫熱後飲用\n避免冰飲";
-  if (/180\s*cc/i.test(title)) return "每日一包\n撕開包裝即可飲用\n可隔水加熱或溫熱後飲用\n避免冰飲";
-  if (/龜鹿湯塊/.test(title)) return "取1塊加入約300～500mL熱水沖泡\n可放入保溫壺悶泡\n也可加入雞湯或排骨湯燉煮";
-  if (/龜鹿膠/.test(title)) return "取適量加入約300～500mL熱水化開\n也可加入雞湯或排骨湯燉煮";
-  if (/鹿茸粉/.test(title)) return "依個人習慣取適量\n可加入溫開水、牛奶、豆漿或其他飲品攪拌均勻";
-  return compactUsageText(fallback);
+  return normalizeBreaks(fallback);
 }
 
 function recommendationSummary(title, fallback) {
-  if (/依日常使用方式幫你選/.test(title)) return "固定安排看龜鹿膏；方便即飲看30cc／180cc；沖泡料理看湯塊／膠；飲品搭配看鹿茸粉。";
-  if (/固定日常安排/.test(title)) return "居家固定安排可看龜鹿膏；外出攜帶看30cc；較完整即飲份量看180cc。";
-  if (/方便即飲/.test(title)) return "想輕巧攜帶可看30cc；想要較完整即飲份量可看180cc鋁袋。";
-  if (/沖泡、燉湯與家庭使用/.test(title)) return "沖泡或料理可看龜鹿湯塊；家庭較大規格可看龜鹿膠。";
-  if (/自行搭配飲品/.test(title)) return "鹿茸粉可依個人飲食習慣加入溫水、牛奶、豆漿或其他飲品。";
-  return compactCommon(fallback);
+  return normalizeBreaks(fallback);
 }
 
 function compactTrialText() {
@@ -190,9 +179,14 @@ function compactBubble(bubble) {
     return bubble;
   }
 
-  if (USAGE_PATTERN.test(text)) {
+  if (/^(?:產品使用方式導覽|.+[｜|]\s*使用方式)$/.test(title)) {
     const original = String(firstDescriptionNode(bubble)?.text || "");
-    if (!setDescription(bubble, usageSummary(title, original), 5)) walkTextNodes(bubble.body, compactUsageText, 5);
+    const description = firstDescriptionNode(bubble);
+    if (description) {
+      description.text = usageSummary(title, original);
+      description.wrap = true;
+      delete description.maxLines;
+    }
     compactSceneLayout(bubble);
     return bubble;
   }
@@ -203,9 +197,14 @@ function compactBubble(bubble) {
     return bubble;
   }
 
-  if (RECOMMEND_PATTERN.test(text)) {
+  if (/^(?:依日常使用方式幫你選|固定日常安排|方便即飲|自行搭配飲品|沖泡、燉湯與家庭使用)$/.test(title)) {
     const original = String(firstDescriptionNode(bubble)?.text || "");
-    if (!setDescription(bubble, recommendationSummary(title, original), 4)) walkTextNodes(bubble.body, compactCommon, 4);
+    const description = firstDescriptionNode(bubble);
+    if (description) {
+      description.text = recommendationSummary(title, original);
+      description.wrap = true;
+      delete description.maxLines;
+    }
     compactSceneLayout(bubble);
   }
   return bubble;
