@@ -10,6 +10,8 @@ on:
       - 'line-image-safety.js'
       - 'line-image-safety-core.js'
       - 'line-product-card-action-guard.js'
+      - 'line-card-compact-guard.js'
+      - 'line-card-copy-authority.test.js'
       - 'line-formal-media-route.test.js'
       - 'line-product-trial-separation.test.js'
       - 'line-real-product-carousel-runtime.test.js'
