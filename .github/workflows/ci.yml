@@ -7,6 +7,9 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'config/social-profile-authority-current.json'
+      - 'config/ecosystem-authority-v20260910.json'
+      - 'line-business-profile-authority.test.js'
       - 'line-image-safety.js'
       - 'line-image-safety-core.js'
       - 'line-product-card-action-guard.js'
@@ -46,6 +49,7 @@ on:
       - 'line-approved-faq-runtime.js'
       - 'line-webhook-fast-response.test.js'
       - 'line-webhook-customer-timing.test.js'
+      - 'config/social-profile-authority-current.json'
       - 'config/ai-commerce-answers.json'
       - 'config/ecosystem-authority-v20260910.json'
       - 'line-store-location-policy.test.js'
