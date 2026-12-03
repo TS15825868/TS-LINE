@@ -148,7 +148,22 @@
         "url": "https://lin.ee/sHZW7NkR"
       }
     ],
-    "descriptionFieldPolicy": "支援且允許的簡介／介紹文字直接完整列出兩個指定連結及標題；網址須可點擊。欄位字數不足或網址不可點擊時，保留正式品牌短介並設定獨立可點擊的公開連結欄位；如平台不允許則以置頂公告或符合規則的替代入口提供。Google 商家說明禁止網址，改用網站欄位的連結入口及平台允許的聯絡方式，不把 LINE 偽裝為不支援的社群欄位。"
+    "descriptionFieldPolicy": "支援且允許的簡介／介紹文字直接完整列出兩個指定連結及標題；網址須可點擊。欄位字數不足或網址不可點擊時，保留正式品牌短介並設定獨立可點擊的公開連結欄位；如平台不允許則以置頂公告或符合規則的替代入口提供。Google 商家說明禁止網址，改用網站欄位的連結入口及平台允許的聯絡方式，不把 LINE 偽裝為不支援的社群欄位。",
+    "publicContactPolicy": {
+      "effectiveDate": "2026-12-03",
+      "primaryChannel": "仙加味官方 LINE OA",
+      "lineId": "@762jybnm",
+      "lineUrl": "https://lin.ee/sHZW7NkR",
+      "publicCompanyPhonePromotion": false,
+      "publicPersonalMobile": false,
+      "privateBusinessCardContactsRemain": true,
+      "retainLegallyRequiredContactInformation": true,
+      "retainInternalAndCustomerDeliveryContacts": true,
+      "preserveOriginalProductPackaging": true,
+      "publicServiceCopy": "商品諮詢、試喝、訂購、售後及合作洽詢，歡迎透過仙加味官方 LINE 聯繫。24 小時皆可留言，我們將依訊息順序回覆。",
+      "googleBusinessPhonePolicy": "優先使用平台隱藏電話顯示功能，保留驗證用號碼；不可替換為私人手機。未驗收不得標示已隱藏。",
+      "scope": "一般公開宣傳及客服入口；依法必要資訊另依實際交易、商品標示與法規保存，不做全域刪除。"
+    }
   },
   "publicProductAuthority": "公開品項依官網 main 的 public-product-master.json 最新核准資料；不得用舊固定數量阻擋新增商品",
   "currentSocialProfileAuthority": {

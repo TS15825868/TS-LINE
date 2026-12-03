@@ -57,3 +57,15 @@ assert.match(storePolicy, /lineBusinessProfile/, "LINE 公開服務規則必須�
 assert.match(storePolicy, /resolvePublicHours/, "已退役的 Render 環境營業時間不能回流");
 
 console.log("PASS：LINE OA 公開簡介目標、個別服務規則、正式連結及待後台發布狀態一致。");
+
+// Contact promotion is independent from private order/recipient phone collection.
+const contactPolicy=profile.publicContactPolicy;
+const socialContact=JSON.parse(fs.readFileSync(path.join(ROOT,"config/social-profile-authority-current.json"),"utf8")).publicContactPolicy;
+assert.deepEqual(contactPolicy,socialContact);
+assert.equal(contactPolicy.primaryChannel,"仙加味官方 LINE OA");
+assert.equal(contactPolicy.lineId,profile.lineId);
+assert.equal(contactPolicy.lineUrl,profile.lineUrl);
+assert.equal(contactPolicy.publicCompanyPhonePromotion,false);
+assert.equal(contactPolicy.publicPersonalMobile,false);
+for(const flag of ["privateBusinessCardContactsRemain","retainLegallyRequiredContactInformation","retainInternalAndCustomerDeliveryContacts","preserveOriginalProductPackaging"])assert.equal(contactPolicy[flag],true,flag);
+console.log("PASS：公開客服以LINE為主，保留法定、收件及內部聯絡資料。");
