@@ -1284,6 +1284,14 @@ function checkoutNavigationReply(state, text) {
   if (/^(購物車|查看購物車|購買清單|查看購買清單)$/.test(text)) return cartFlex(state);
   if (text === "幫我推薦") return recommendReply();
   if (text === "搭配組合") return comboMenuReply();
+  if (text === "常見問題") return faqReply();
+  if (/^(開始結帳|結帳|清空購物車|清空清單)$/.test(text)) {
+    const hold = trialCheckoutHold(state);
+    if (hold) return trialCheckoutHoldReply(hold);
+    return textMsg("目前有資料正在填寫，您的購買清單未變動。請繼續填寫，或取消後再使用這個功能。", [
+      { label: "取消這次填寫", text: "取消" }, { label: "人工客服", text: "我要人工客服" },
+    ]);
+  }
   if (text === "主選單" || text === "返回主選單") {
     return textMsg("目前的填寫已保留，尚未送出。可以繼續填寫，或輸入「取消」。", mainQuick());
   }
@@ -1583,6 +1591,13 @@ async function handleMessage(event) {
   if (/^(?:謝謝|謝謝你|感謝|感謝你|多謝|不客氣|辛苦了|好的|好喔|好哦|收到|了解|嗯嗯|哈哈|哈哈哈|掰掰|再見|晚安|早安)[！!。．~～\s]*$/.test(text)) return true;
   const state = getState(event.source.userId);
   if (text === "訂購與試喝") return reply(event.replyToken, purchaseServiceReply(state));
+  if (state.checkout && text === "商家合作") {
+    const hold = trialCheckoutHold(state);
+    if (hold) return reply(event.replyToken, trialCheckoutHoldReply(hold));
+    return reply(event.replyToken, textMsg("目前仍有試喝或選購資料正在填寫。請先完成或取消，再開始商家合作；原購買清單會保留。", [
+      { label: "取消這次填寫", text: "取消" }, { label: "人工客服", text: "我要人工客服" },
+    ]));
+  }
   // Contact shortcuts must remain available even during an active order or merchant form.
   if (/^(我要人工客服|人工客服|客服|聯絡我們|聯絡業務|業務聯絡|業務LINE|請業務聯絡我|請業務回覆|官方客服留言)$/.test(text)) {
     if (/^(我要人工客服|人工客服|客服|官方客服留言)$/.test(text) && state.checkout?.crmUncertain && state.checkout?.trial) {

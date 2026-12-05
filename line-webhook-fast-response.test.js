@@ -532,17 +532,29 @@ const trialNext=source.indexOf("async function continueCheckout(");
 const trialNextEnd=source.indexOf("// Only a one-to-one LINE chat",trialNext);
 assert.ok(trialStart>0&&trialHelpersEnd>trialStart&&trialNext>trialHelpersEnd&&trialNextEnd>trialNext);
 const trialFlowFactory=vm.runInNewContext(
-  "(function({DATA,trialShippingOption,flexCard,textMsg,mainQuick,reply,orderNoticeForCart,cartTotal,money,sanitizeUserText,hasUnavailableCombo,cartFlex,saveCRM,withLineLoadingIndicator,require,productMenuReply,recommendReply,comboMenuReply}){"+
+  "(function({DATA,trialShippingOption,flexCard,textMsg,mainQuick,reply,orderNoticeForCart,cartTotal,money,sanitizeUserText,hasUnavailableCombo,cartFlex,saveCRM,withLineLoadingIndicator,require,productMenuReply,recommendReply,comboMenuReply,faqReply}){"+
   source.slice(trialStart,trialHelpersEnd)+source.slice(trialNext,trialNextEnd)+
   "return {startTrialCheckout,startCheckout,continueCheckout,checkoutNavigationReply};})");
 const testTrialShipment={id:"shop",label:"7-11店到店",fee:60};
 const testTrialEvent={webhookEventId:"OFFLINE_TRIAL_1",replyToken:"offline-trial",source:{type:"user",userId:"U"+"d".repeat(32)}};
 const fixtureRetail=()=>[{id:"guilu-gao",name:"龜鹿膏",qty:1,total:1800,unit:"罐"}];
+
+const menuGuardStart=source.indexOf('  if (text === "訂購與試喝")');
+const menuGuardEnd=source.indexOf('  // 合作資格',menuGuardStart);
+assert.ok(menuGuardStart>0&&menuGuardEnd>menuGuardStart&&menuGuardEnd<source.indexOf("const navigation = checkoutNavigationReply"));
+const menuDuringCheckout=vm.runInNewContext("(function(state,text){const event={replyToken:'offline'};const reply=(_token,card)=>card,textMsg=(text,buttons)=>({text,buttons}),mainQuick=()=>[],purchaseServiceReply=()=>({title:'訂購與試喝'}),trialCheckoutHold=()=>null,flexCard=(title,text,buttons)=>({title,text,buttons});"+source.slice(menuGuardStart,menuGuardEnd)+"})");
+const menuState={cart:fixtureRetail(),checkout:{trial:true,step:"name",name:""}};
+const beforeMenus=JSON.stringify(menuState);
+assert.equal(menuDuringCheckout(menuState,"訂購與試喝").title,"訂購與試喝");
+assert.equal(menuDuringCheckout(menuState,"我要人工客服").title,"仙加味｜聯絡我們");
+assert.match(menuDuringCheckout(menuState,"官方客服留言").text,/在官方 LINE 對話留下/);
+assert.match(menuDuringCheckout(menuState,"商家合作").text,/先完成或取消/);
+assert.equal(JSON.stringify(menuState),beforeMenus,"三個上游入口不得把指令填入收件資料");
 const fakeTrialFlow=saveCRM=>trialFlowFactory({
   DATA:{trialCampaign:{contents:"30cc小玻璃罐×3罐"}},trialShippingOption:id=>id==="shop"?testTrialShipment:null,
   flexCard:(title,text,actions)=>({title,text,actions}),textMsg:(text,actions)=>({text,actions}),mainQuick:()=>[],reply:(_token,message)=>message,
   orderNoticeForCart:()=>"離線交期",cartTotal:items=>items.reduce((n,item)=>n+item.total,0),money:n=>"NT$"+n,
-  sanitizeUserText:s=>s,hasUnavailableCombo:()=>false,cartFlex:()=>({title:"購買清單"}),productMenuReply:()=>({title:"看產品"}),recommendReply:()=>({title:"幫我推薦"}),comboMenuReply:()=>({title:"搭配組合"}),saveCRM,withLineLoadingIndicator:(_event,run)=>run(),require
+  sanitizeUserText:s=>s,hasUnavailableCombo:()=>false,cartFlex:()=>({title:"購買清單"}),productMenuReply:()=>({title:"看產品"}),recommendReply:()=>({title:"幫我推薦"}),comboMenuReply:()=>({title:"搭配組合"}),faqReply:()=>({title:"常見問題"}),saveCRM,withLineLoadingIndicator:(_event,run)=>run(),require
 });
 (async()=>{
   const cancelled={cart:fixtureRetail(),checkout:null};
@@ -556,6 +568,9 @@ const fakeTrialFlow=saveCRM=>trialFlowFactory({
   assert.equal(fake.checkoutNavigationReply(cancelled,"查看購買清單").title,"購買清單");
   assert.equal(fake.checkoutNavigationReply(cancelled,"幫我推薦").title,"幫我推薦");
   assert.equal(fake.checkoutNavigationReply(cancelled,"搭配組合").title,"搭配組合");
+  assert.equal(fake.checkoutNavigationReply(cancelled,"常見問題").title,"常見問題");
+  assert.match(fake.checkoutNavigationReply(cancelled,"開始結帳").text,/購買清單未變動/);
+  assert.match(fake.checkoutNavigationReply(cancelled,"清空購物車").text,/購買清單未變動/);
   assert.match(fake.checkoutNavigationReply(cancelled,"返回主選單").text,/填寫已保留/);
   assert.equal(JSON.stringify(cancelled.checkout),openTrial,"導覽不能被當作姓名、電話或地址");
   assert.equal(fake.checkoutNavigationReply(cancelled,"離線測試姓名"),null);
