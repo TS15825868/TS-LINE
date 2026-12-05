@@ -21,9 +21,9 @@ function matchApprovedFaq(question){
   // Storage questions must not fall into purchase-count, direct-use, or warm-use answers.
   // Keep confirmed shipping queries on the separate shipping path.
   const deliveryIntent=/出貨|寄出|運費|配送/;
-  const explicitStorageDuration=/隔夜|隔天|過夜|過期|保鮮期|保存期限|有效期限|效期|(?:保存|存放|放|擺)(?:了|過|到)?(?:多久|幾天|幾日|幾個小時|幾小時|幾分鐘|明天|後天)/;
-  const storageContext=/保存|存放|冷藏|冷凍|冰箱|常溫|室溫|開封後|開罐後|開袋後|開瓶後|拆封後|打開後/;
-  const timeWindow=/多久|幾天|幾日|多少天|幾小時|幾個小時|幾分鐘|[0-9０-９一二兩三四五六七八九十半]+(?:天|日|小時|個小時|分鐘)/;
+  const explicitStorageDuration=/隔夜|隔天|過夜|過期|保鮮期|保存期限|有效期限|效期|(?:保存|存放|放|擺|留|冷藏|冷凍)(?:了|過|到)?(?:多久|幾天|幾日|幾個小時|幾小時|幾分鐘|明天|後天|(?:一|1|１)晚)/;
+  const storageContext=/保存|存放|冷藏|冷凍|冰箱|常溫|室溫|開封|開罐|開袋|開瓶|拆封|打開後/;
+  const timeWindow=/多久|幾天|幾日|多少天|幾小時|幾個小時|幾分鐘|幾個鐘頭|明天|後天|[0-9０-９一二兩三四五六七八九十半]+(?:天|日|晚|小時|個小時|分鐘|個鐘頭)/;
   if(explicitStorageDuration.test(text)||(!deliveryIntent.test(text)&&storageContext.test(text)&&timeWindow.test(text)))return null;
   // Food portion estimates only; never override medical, expiry, ordering or shipping intent.
   const portionQuestion=/吃多久|喝多久|用多久|吃幾次|喝幾次|用幾次|多少次|吃幾天|喝幾天|用幾天|幾天份|用量|份量|幾克|幾匙|水量|濃淡|怎麼泡|怎麼吃|怎麼喝|怎麼使用|一天幾次|一天幾罐|一天幾包|分兩次|分開喝|少量|一顆|彈珠/;
