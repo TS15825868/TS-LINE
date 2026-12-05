@@ -29,6 +29,9 @@ const bodyTexts = (bubble.body?.contents || []).filter((item) => item?.type === 
 assert.equal(bodyTexts[0], "歡迎來到仙加味");
 assert.equal(bodyTexts[1], guard.FORMAL_WELCOME_DESCRIPTION);
 assert.doesNotMatch(bodyTexts.join("\n"), /5\s*[～~〜－-]\s*7/);
+assert.match(bodyTexts[1], /「申請試喝」先看內容、運費與申請條件/);
+assert.match(bodyTexts[1], /輸入「人工客服」，再點「官方 LINE 客服」留言/);
+assert.deepEqual(buttons.map((item) => item.action.text), ["申請試喝", "看產品", "幫我推薦"]);
 
 const normal = {
   type: "flex",
