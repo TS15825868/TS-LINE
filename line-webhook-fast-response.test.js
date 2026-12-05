@@ -586,6 +586,11 @@ const fakeTrialFlow=saveCRM=>trialFlowFactory({
   const activePurchase={cart:fixtureRetail(),checkout:{step:"phone",trial:false}};
   assert.equal(fake.startTrialCheckout(activePurchase,"shop").title,"選購資料填寫中");
   assert.equal(activePurchase.checkout.step,"phone");
+  const retailSummaryState={cart:fixtureRetail(),checkout:{step:"address",trial:false,name:"離線測試",phone:"0900000000",payment:"匯款",shipping:"宅配"}};
+  const retailSummary=await fake.continueCheckout(testTrialEvent,retailSummaryState,"離線測試地址");
+  assert.equal(retailSummary.title,"確認選購需求");
+  assert.match(retailSummary.text,/購買商品：\n龜鹿膏 × 1罐/);
+  assert.match(retailSummary.text,/NT\$1800.*尚未成立訂單/);
   const state={cart:fixtureRetail(),checkout:null};
   fake.startTrialCheckout(state,"shop");
   await fake.continueCheckout(testTrialEvent,state,"離線測試");
