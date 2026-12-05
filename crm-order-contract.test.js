@@ -75,16 +75,16 @@ function verifyGasFailures(cart){
  // Exercise the actual checkout body in isolation with fake transport, no LINE or CRM calls.
  const checkoutSource=source.slice(source.indexOf('function trialCheckoutHold('),source.indexOf('async function handleLegacyPostback('));
  const buildContext=(result)=>{
-   let calls=0;
+   let calls=0, submitted;
    const ctx={require,console,hasUnavailableCombo:require('./line-order-cart').hasUnavailableCombo,orderNoticeForCart:()=>'',cartTotal:()=>60,
      publicCatalog:{current:()=>[]},mainQuick:()=>[],textMsg:(text,buttons)=>({text,buttons}),flexCard:(title,text,buttons)=>({title,text,buttons}),
      reply:async(_token,card)=>card,withLineLoadingIndicator:async(_event,fn)=>fn(),
      CRM_URL:'https://offline.invalid',CRM_TIMEOUT_MS:100,AbortController,setTimeout,clearTimeout,
-     fetch:async()=>{calls++;return {ok:true,json:async()=>result};}};
+     fetch:async(_url,options)=>{calls++;submitted=JSON.parse(options.body);return {ok:true,json:async()=>result};}};
    vm.createContext(ctx);vm.runInContext(checkoutSource+'\nthis.run=continueCheckout;this.startTrial=startTrialCheckout;this.startOrder=startCheckout;',ctx);
-   return {ctx,calls:()=>calls};
+   return {ctx,calls:()=>calls,submitted:()=>submitted};
  };
- const checkoutState=()=>({cart:[{id:'trial',name:'隔離測試',qty:1,unit:'組',total:60}],checkout:{step:'confirm',trial:true,orderId:'accepted',name:'隔離測試',phone:'test',shipping:'宅配',address:'test'}});
+ const checkoutState=()=>({cart:[{id:'regular',name:'一般商品離線測試',qty:1,unit:'罐',total:1800}],checkout:{step:'confirm',trial:true,trialItem:{id:'guilu-drink-30-trial',name:'試喝離線測試',qty:1,unit:'組',total:60,trial:true},orderId:'accepted',name:'隔離測試',phone:'test',shipping:'宅配',address:'test'}});
  const evt={source:{userId:'offline'},replyToken:'offline'};
  const uncertain=buildContext({ok:true,orderId:'different-order'}),state=checkoutState();
  const held=await uncertain.ctx.run(evt,state,'確認送出');
@@ -96,10 +96,12 @@ function verifyGasFailures(cart){
  assert.equal(uncertain.ctx.startTrial(state,'宅配').title,'試喝申請結果待查');
  assert.equal(uncertain.ctx.startOrder(state).title,'試喝申請結果待查');
  assert.equal(uncertain.calls(),1);
- assert.equal(state.cart.length,1);
+ assert.equal(state.cart.length,1);assert.equal(state.cart[0].id,'regular');
  const success=buildContext({ok:true,orderId:'accepted'}),confirmed=checkoutState();
  assert.equal((await success.ctx.run(evt,confirmed,'確認送出')).title,'訂單已送出');
- assert.equal(success.calls(),1);assert.equal(confirmed.checkout,null);assert.equal(confirmed.cart.length,0);
+ assert.equal(success.calls(),1);assert.equal(confirmed.checkout,null);assert.equal(confirmed.cart.length,1);
+ assert.equal(confirmed.cart[0].id,'regular');assert.equal(success.submitted().cart[0].id,'guilu-drink-30-trial');
+ assert.equal(success.submitted().cart.length,1);assert.equal(success.submitted().total,60);assert.equal(success.submitted().trialItem,undefined);
  const gasSource=fs.readFileSync('Code.gs','utf8');
  assert.match(gasSource,/if \(cart\.length === 0\) return jsonOutput/);
  assert.match(gasSource,/Math\.abs\(Number\(data\.total\) - total\) > 0\.01/);

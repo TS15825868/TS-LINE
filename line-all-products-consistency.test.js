@@ -75,7 +75,10 @@ assert.ok(serverSource.includes('if (text !== "確認送出") return reply(event
 assert.ok(serverSource.includes("if (checkout.sending) return reply("),"CRM 處理中不得重複送單");
 assert.ok(serverSource.includes("finally { checkout.sending = false; }"),"CRM 請求結束後須釋放送單鎖");
 assert.ok(serverSource.includes("if (item.total !== updatedTotal)"),"購物車金額異動時須重新確認訂單");
-assert.ok(serverSource.includes("購買商品：\\n${state.cart.map("),"確認訂單必須顯示商品明細");
+const summaryBlock=serverSource.slice(serverSource.indexOf("function orderSummary(state)"),serverSource.indexOf("function checkoutNavigationReply(state, text)"));
+assert.match(summaryBlock,/const items = checkoutItems\(state\);/,"確認畫面須依當前結帳種類選用正確商品清單");
+assert.match(summaryBlock,/checkout\.trial \? "試喝內容" : "購買商品"/,"一般訂單與試喝的明細標題必須明確分開");
+assert.match(summaryBlock,/items\.map\(item => `\$\{item\.name\} × \$\{item\.qty\}\$\{item\.unit\}`\)/,"確認畫面須逐項顯示正式商品明細");
 const imageIds=publicPartners.map(p=>p.id);
 assert.equal(imageIds.length,new Set(imageIds).size);
 const medicines=inquiry.filter(p=>p.medicine);
