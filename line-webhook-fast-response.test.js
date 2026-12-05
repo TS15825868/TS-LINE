@@ -523,3 +523,67 @@ assert.match(source,/if \(!claimReplyToken\(token\)\)/);
  assert.equal(blocked.pushes.length,0);
  console.log("PASS full owner-only purchase quote and merchant details without customer PII logs");
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// Trial checkout uses its own item; a customer may keep an unrelated retail cart.
+const trialStart=source.indexOf("function trialCheckoutHold(state)");
+const trialHelpersEnd=source.indexOf("async function saveCRM(",trialStart);
+const trialNext=source.indexOf("async function continueCheckout(");
+const trialNextEnd=source.indexOf("// Only a one-to-one LINE chat",trialNext);
+assert.ok(trialStart>0&&trialHelpersEnd>trialStart&&trialNext>trialHelpersEnd&&trialNextEnd>trialNext);
+const trialFlowFactory=vm.runInNewContext(
+  "(function({DATA,trialShippingOption,flexCard,textMsg,mainQuick,reply,orderNoticeForCart,cartTotal,money,sanitizeUserText,hasUnavailableCombo,cartFlex,saveCRM,withLineLoadingIndicator,require}){"+
+  source.slice(trialStart,trialHelpersEnd)+source.slice(trialNext,trialNextEnd)+
+  "return {startTrialCheckout,startCheckout,continueCheckout};})");
+const testTrialShipment={id:"shop",label:"7-11店到店",fee:60};
+const testTrialEvent={webhookEventId:"OFFLINE_TRIAL_1",replyToken:"offline-trial",source:{type:"user",userId:"U"+"d".repeat(32)}};
+const fixtureRetail=()=>[{id:"guilu-gao",name:"龜鹿膏",qty:1,total:1800,unit:"罐"}];
+const fakeTrialFlow=saveCRM=>trialFlowFactory({
+  DATA:{trialCampaign:{contents:"30cc小玻璃罐×3罐"}},trialShippingOption:id=>id==="shop"?testTrialShipment:null,
+  flexCard:(title,text,actions)=>({title,text,actions}),textMsg:(text,actions)=>({text,actions}),mainQuick:()=>[],reply:(_token,message)=>message,
+  orderNoticeForCart:()=>"離線交期",cartTotal:items=>items.reduce((n,item)=>n+item.total,0),money:n=>"NT$"+n,
+  sanitizeUserText:s=>s,hasUnavailableCombo:()=>false,cartFlex:()=>({title:"購買清單"}),saveCRM,withLineLoadingIndicator:(_event,run)=>run(),require
+});
+(async()=>{
+  const cancelled={cart:fixtureRetail(),checkout:null};
+  const retail=JSON.stringify(cancelled.cart);
+  let count=0, payload, resolveCRM;
+  const fake=fakeTrialFlow(p=>{count++;payload=p;return new Promise(resolve=>{resolveCRM=resolve});});
+  assert.match(fake.startTrialCheckout(cancelled,"shop").text,/免費|僅收/);
+  assert.equal(JSON.stringify(cancelled.cart),retail,"選配送不可覆蓋購買清單");
+  await fake.continueCheckout(testTrialEvent,cancelled,"離線測試");
+  assert.equal(cancelled.checkout.step,"phone");
+  assert.equal(fake.startTrialCheckout(cancelled,"shop").title,"試喝資料填寫中");
+  assert.equal(cancelled.checkout.step,"phone","再次點配送不能清掉已填寫資料");
+  assert.equal(fake.startCheckout(cancelled).title,"試喝資料填寫中");
+  assert.equal(cancelled.checkout.trial,true,"非試喝結帳不能覆寫試喝申請");
+  const cancellation=await fake.continueCheckout(testTrialEvent,cancelled,"取消");
+  assert.match(cancellation.text,/原購買清單不受影響/);
+  assert.equal(cancelled.checkout,null);assert.equal(JSON.stringify(cancelled.cart),retail);assert.equal(count,0);
+  const activePurchase={cart:fixtureRetail(),checkout:{step:"phone",trial:false}};
+  assert.equal(fake.startTrialCheckout(activePurchase,"shop").title,"選購資料填寫中");
+  assert.equal(activePurchase.checkout.step,"phone");
+  const state={cart:fixtureRetail(),checkout:null};
+  fake.startTrialCheckout(state,"shop");
+  await fake.continueCheckout(testTrialEvent,state,"離線測試");
+  await fake.continueCheckout(testTrialEvent,state,"0900000000");
+  const summary=await fake.continueCheckout(testTrialEvent,state,"離線測試門市");
+  assert.equal(summary.title,"確認試喝申請");assert.match(summary.text,/NT\$60/);assert.doesNotMatch(summary.text,/龜鹿膏|1800/);
+  assert.equal(receipts.beginWebhookEvent(testTrialEvent),true);
+  const pending=fake.continueCheckout(testTrialEvent,state,"確認送出");
+  assert.equal(receipts.beginWebhookEvent(testTrialEvent),false,"相同事件不得再次處理");
+  const duplicate=await fake.continueCheckout({...testTrialEvent,webhookEventId:"OFFLINE_TRIAL_TWICE"},state,"確認送出");
+  assert.match(duplicate.text,/請勿重複送出/);assert.equal(count,1);
+  assert.equal(payload.cart.length,1);assert.equal(payload.cart[0].id,"guilu-drink-30-trial");
+  assert.equal(payload.total,60);assert.equal(payload.orderType,"trial");assert.equal(payload.trialItem,undefined);
+  resolveCRM({ok:true,orderId:payload.orderId});
+  await pending;receipts.finishWebhookEvent(testTrialEvent,true);
+  assert.equal(receipts.beginWebhookEvent(testTrialEvent),false,"完成後重送仍需拒絕");
+  assert.equal(state.checkout,null);assert.equal(JSON.stringify(state.cart),retail,"收件確認後保留一般購買清單");
+  const empty={cart:[],checkout:null};const fail=fakeTrialFlow(async()=>({ok:false,outcome:"unknown"}));
+  fail.startTrialCheckout(empty,"shop");empty.checkout.step="confirm";
+  await fail.continueCheckout(testTrialEvent,empty,"確認送出");
+  assert.equal(empty.checkout.crmUncertain,true);assert.equal(empty.cart.length,0);
+  const held=await fail.continueCheckout(testTrialEvent,empty,"取消");
+  assert.match(held.text,/不需重新填寫或再次送出/);assert.equal(empty.checkout.crmUncertain,true);
+  console.log("PASS trial cancel, successful ACK and webhook duplicates preserve retail cart and separate payload");
+})().catch(error=>{console.error(error);process.exitCode=1;});
