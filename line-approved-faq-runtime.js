@@ -18,6 +18,13 @@ function approvedAnswer(id){
 function matchApprovedFaq(question){
   const text=String(question||"").replace(/\s+/g,"").slice(0,300);
   if(!text||privateOrMedical.test(text)||retired.test(text))return null;
+  // Food portion estimates only; never override medical, expiry, ordering or shipping intent.
+  const portionQuestion=/吃多久|喝多久|用多久|吃幾次|喝幾次|用幾次|多少次|幾天份|用量|份量|幾克|幾匙|水量|濃淡|怎麼泡|怎麼吃|怎麼喝|怎麼使用|一天幾次|一天幾罐|一天幾包|分兩次|分開喝|少量|一顆|彈珠/;
+  if(portionQuestion.test(text)&&!/出貨|寄出|運費|價格|多少錢|下單|付款|保存|過期|效期|隔夜|隔天|兩天喝|不舒服|不適|疼痛/.test(text)){
+    const products=[[/龜鹿膏/,"gao-use"],[/30(?:cc|毫升|ml)|玻璃罐/i,"portion-drink-30"],[/180(?:cc|毫升|ml)|鋁袋/i,"portion-drink-180"],[/鹿茸粉/,"portion-powder"],[/二珍寶|四珍寶/,"portion-partner"]].filter(([re])=>re.test(text));
+    if(products.length===1)return approvedAnswer(products[0][1]);
+    if(!products.length&&/第一次|初次|不敢|不習慣/.test(text))return approvedAnswer("portion-general");
+  }
   const comparison=/差別|差異|差在哪|不一樣|不同|比較|怎麼選|如何選|哪個好|哪一種/;
   if(/龜鹿膏/.test(text)&&/龜鹿飲/.test(text)&&comparison.test(text))
     return approvedAnswer("difference-gao-drink");
