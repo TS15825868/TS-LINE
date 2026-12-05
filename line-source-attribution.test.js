@@ -143,7 +143,7 @@ assert.equal(attribution.normalizeBusinessEntry(b2bEntry+"其他"),b2bEntry+"其
 assert.equal(attribution.detectWebsiteOrigin("商家合作"),null);
 assert.equal(sandbox.detect(homeEntry),"products");
 assert.equal(sandbox.detect(contactEntry),"human");
-assert(server.includes('normalizeBusinessEntry(sanitizeUserText(event.message.text, 500))'));
+assert.match(server,/const incomingText = sanitizeUserText\(event\.message\.text, 500\);\s+let text = sourceAttribution\.normalizeProductEntry\(sourceAttribution\.normalizeBusinessEntry\(incomingText\)\);/);
 const b2bUser="U-b2b-source-offline";attribution.remember(b2bUser,b2bEntry,now);assert.equal(attribution.getRemembered(b2bUser,now+1).sourceDetail,"website:contact-b2b");
 console.log("PASS opt-in contact and B2B entry contract");
 
@@ -164,7 +164,7 @@ console.log("PASS verified self-reported source in existing owner handoff only")
 // Exact product entry self-report; old product text retains original routing and is not source evidence.
 const productEntries=[{"id":"guilu-gao","label":"龜鹿膏","path":"product-guilu-gao.html","original":"我想了解龜鹿膏100g的使用與購買方式。","message":"我從仙加味官網龜鹿膏商品頁進來，我想了解龜鹿膏100g的使用與購買方式。"},{"id":"guilu-drink-30","label":"龜鹿飲30cc玻璃罐","path":"product-guilu-drink-30cc.html","original":"我想了解龜鹿飲30cc玻璃罐的使用、交期與購買方式。","message":"我從仙加味官網龜鹿飲30cc玻璃罐商品頁進來，我想了解龜鹿飲30cc玻璃罐的使用、交期與購買方式。"},{"id":"guilu-drink-180","label":"龜鹿飲180cc鋁袋","path":"product-guilu-drink-180cc.html","original":"我想了解龜鹿飲180cc鋁袋的使用、交期與購買方式。","message":"我從仙加味官網龜鹿飲180cc鋁袋商品頁進來，我想了解龜鹿飲180cc鋁袋的使用、交期與購買方式。"},{"id":"luerong-fen","label":"鹿茸粉","path":"product-luerong-fen.html","original":"我想了解鹿茸粉75g的使用與購買方式。","message":"我從仙加味官網鹿茸粉商品頁進來，我想了解鹿茸粉75g的使用與購買方式。"}];
 for(const item of productEntries){const o=attribution.detectWebsiteOrigin(item.message);assert.equal(o.sourceDetail,"website:product-"+item.id);assert.equal(o.sourceEvidence,"website_self_report");assert.equal(o.leadOrigin,"https://ts15825868.github.io/xianjiawei/"+item.path);assert.equal(attribution.normalizeProductEntry(item.message),item.original);assert.equal(attribution.normalizeProductEntry(item.original),item.original);assert.equal(attribution.detectWebsiteOrigin(item.original),null);assert.equal(attribution.detectWebsiteOrigin(item.message+"其他"),null);const id="offline-product-"+item.id;attribution.remember(id,item.message,now);assert.equal(attribution.augmentCrmPayload({userId:id,source:"LINE OA"},now+1).source,"官網→LINE OA｜"+item.label);assert.equal(attribution.ownerOriginSummary({source:{type:"user",userId:id}},now+1),"客源：官網→LINE OA｜"+item.label+"（客戶自述）");}
-assert(server.includes("normalizeProductEntry(text)"));
+assert(server.includes("sourceAttribution.normalizeProductEntry(sourceAttribution.normalizeBusinessEntry(incomingText))"));
 console.log("PASS four explicit product entry sources and existing product inquiry routing");
 
 // All seven approved partner-food pages use an explicit opt-in message and keep
@@ -191,7 +191,7 @@ for(const entry of partnerEntries){
 }
 assert(server.includes('if (text === "參仲四物飲")'));
 assert(server.includes('absoluteUrl("product-jinan-siwuyin.html")'));
-assert(server.includes("normalizeProductEntry(text)"));
+assert(server.includes("sourceAttribution.normalizeProductEntry(sourceAttribution.normalizeBusinessEntry(incomingText))"));
 console.log("PASS all seven official partner-product entry links with preserved inquiry routing");
 
 
