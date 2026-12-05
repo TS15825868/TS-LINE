@@ -525,7 +525,7 @@ assert.match(source,/if \(!claimReplyToken\(token\)\)/);
 })().catch(e=>{console.error(e);process.exitCode=1});
 
 // Trial checkout uses its own item; a customer may keep an unrelated retail cart.
-assert.match(source,/if \(state\.checkout\) \{\s+const navigation = checkoutNavigationReply\(state, text\);\s+if \(navigation\) return reply/);
+assert.match(source,/const navigation = state\.checkout \? checkoutNavigationReply\(state, text\) : null;\s+if \(navigation\) return reply[\s\S]{0,100}if \(state\.checkout\) return continueCheckout/);
 const trialStart=source.indexOf("function trialCheckoutHold(state)");
 const trialHelpersEnd=source.indexOf("async function saveCRM(",trialStart);
 const trialNext=source.indexOf("async function continueCheckout(");
@@ -541,7 +541,7 @@ const fixtureRetail=()=>[{id:"guilu-gao",name:"龜鹿膏",qty:1,total:1800,unit:
 
 const menuGuardStart=source.indexOf('  if (text === "訂購與試喝")');
 const menuGuardEnd=source.indexOf('  // 合作資格',menuGuardStart);
-assert.ok(menuGuardStart>0&&menuGuardEnd>menuGuardStart&&menuGuardEnd<source.indexOf("const navigation = checkoutNavigationReply"));
+assert.ok(menuGuardStart>0&&menuGuardEnd>menuGuardStart&&menuGuardEnd<source.indexOf("const navigation = state.checkout ? checkoutNavigationReply"));
 const menuDuringCheckout=vm.runInNewContext("(function(state,text){const event={replyToken:'offline'};const reply=(_token,card)=>card,textMsg=(text,buttons)=>({text,buttons}),mainQuick=()=>[],purchaseServiceReply=()=>({title:'訂購與試喝'}),trialCheckoutHold=()=>null,flexCard=(title,text,buttons)=>({title,text,buttons});"+source.slice(menuGuardStart,menuGuardEnd)+"})");
 const menuState={cart:fixtureRetail(),checkout:{trial:true,step:"name",name:""}};
 const beforeMenus=JSON.stringify(menuState);

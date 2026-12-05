@@ -2036,11 +2036,9 @@ async function handleMessage(event) {
     if (!state.checkout?.trial) state.checkout = null;
     return reply(event.replyToken, cartFlex(state));
   }
-  if (state.checkout) {
-    const navigation = checkoutNavigationReply(state, text);
-    if (navigation) return reply(event.replyToken, navigation);
-    return continueCheckout(event, state, text);
-  }
+  const navigation = state.checkout ? checkoutNavigationReply(state, text) : null;
+  if (navigation) return reply(event.replyToken, navigation);
+  if (state.checkout) return continueCheckout(event, state, text);
 
   if (danshenMenu.variants().some(p => p.name === text)) {
     const chosen = danshenMenu.variants().find(p => p.name === text);
