@@ -18,6 +18,13 @@ function approvedAnswer(id){
 function matchApprovedFaq(question){
   const text=String(question||"").replace(/\s+/g,"").slice(0,300);
   if(!text||privateOrMedical.test(text)||retired.test(text))return null;
+  // Storage questions must not fall into purchase-count, direct-use, or warm-use answers.
+  // Keep confirmed shipping queries on the separate shipping path.
+  const deliveryIntent=/出貨|寄出|運費|配送/;
+  const explicitStorageDuration=/隔夜|隔天|過夜|過期|保鮮期|保存期限|有效期限|效期|(?:保存|存放|放|擺)(?:了|過|到)?(?:多久|幾天|幾日|幾個小時|幾小時|幾分鐘|明天|後天)/;
+  const storageContext=/保存|存放|冷藏|冷凍|冰箱|常溫|室溫|開封後|開罐後|開袋後|開瓶後|拆封後|打開後/;
+  const timeWindow=/多久|幾天|幾日|多少天|幾小時|幾個小時|幾分鐘|[0-9０-９一二兩三四五六七八九十半]+(?:天|日|小時|個小時|分鐘)/;
+  if(explicitStorageDuration.test(text)||(!deliveryIntent.test(text)&&storageContext.test(text)&&timeWindow.test(text)))return null;
   // Food portion estimates only; never override medical, expiry, ordering or shipping intent.
   const portionQuestion=/吃多久|喝多久|用多久|吃幾次|喝幾次|用幾次|多少次|吃幾天|喝幾天|用幾天|幾天份|用量|份量|幾克|幾匙|水量|濃淡|怎麼泡|怎麼吃|怎麼喝|怎麼使用|一天幾次|一天幾罐|一天幾包|分兩次|分開喝|少量|一顆|彈珠/;
   if(portionQuestion.test(text)&&!/出貨|寄出|運費|價格|多少錢|下單|付款|保存|過期|效期|隔夜|隔天|兩天喝|不舒服|不適|疼痛|功效|效果|有效|改善|吃了會|適合我/.test(text)){
