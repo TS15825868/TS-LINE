@@ -42,6 +42,11 @@ const EXPLICIT_ENTRY_PREFILLS = {
   contact: ["我從仙加味官網聯絡頁進來，想詢問產品、規格、使用方式或購買配送。"],
   "contact-b2b": ["我從仙加味官網合作頁進來，想進行商家合作。"]
 };
+const REFERRAL_TRIAL_PREFILL = "我是經親友介紹認識仙加味，想申請龜鹿飲30cc試喝組。";
+const TRIAL_PAGE_PRODUCT_PREFILLS = [
+  "我想了解龜鹿飲30cc玻璃罐的價格與目前方案。",
+  "我想了解龜鹿飲180cc鋁袋的價格與目前方案。",
+];
 const CURRENT_PAGE_PREFILLS = {
   home: ["我從仙加味官網首頁進來，想了解產品與怎麼選。"],
   products: [
@@ -200,7 +205,7 @@ function detectWebsiteOrigin(text) {
   const value = clean(text);
   if (!value) return null;
   // Only a deliberate, exact customer self-report is a referral source.
-  if (value === "我是經親友介紹認識仙加味，想申請龜鹿飲30cc試喝組。") return {
+  if (value === REFERRAL_TRIAL_PREFILL) return {
     source: "親友介紹→LINE OA", sourceEvidence: "referral_self_report",
     sourceDetail: "referral:trial", sourceLabel: "試喝頁",
     leadOrigin: `${SITE_URL}trial.html`, campaignTag: "referral-trial-line",
@@ -238,6 +243,19 @@ function detectWebsiteOrigin(text) {
 // Normalize only the exact opt-in website B2B prefill after signed capture.
 function normalizeBusinessEntry(text) {
   return text === "我從仙加味官網合作頁進來，想進行商家合作。" ? "商家合作" : text;
+}
+
+// Known product/trial CTA messages must not be accepted as checkout fields.
+const CHECKOUT_WEBSITE_PREFILLS = new Set([
+  ...PRODUCT_ENTRY_PREFILLS.map(entry => entry.message),
+  ...PARTNER_ENTRY_PREFILLS.map(entry => entry.message),
+  ...EXPLICIT_ENTRY_PREFILLS.trial,
+  ...CURRENT_PAGE_PREFILLS.trial,
+  ...TRIAL_PAGE_PRODUCT_PREFILLS,
+  REFERRAL_TRIAL_PREFILL,
+]);
+function isCheckoutWebsitePrefill(text) {
+  return CHECKOUT_WEBSITE_PREFILLS.has(text);
 }
 
 // Restore the existing product inquiry text after signed capture. No new checkout route.
@@ -379,6 +397,7 @@ module.exports = {
   detectWebsiteOrigin,
   normalizeBusinessEntry,
   normalizeProductEntry,
+  isCheckoutWebsitePrefill,
   remember,
   getRemembered,
   ownerOriginSummary,

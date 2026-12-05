@@ -1579,8 +1579,9 @@ async function handleMessage(event) {
     return true;
   }
 
-  let text = require("./line-source-attribution").normalizeBusinessEntry(sanitizeUserText(event.message.text, 500));
-  text = require("./line-source-attribution").normalizeProductEntry(text);
+  const sourceAttribution = require("./line-source-attribution");
+  const incomingText = sanitizeUserText(event.message.text, 500);
+  let text = sourceAttribution.normalizeProductEntry(sourceAttribution.normalizeBusinessEntry(incomingText));
   if (/^(?:營業人資訊|商行資訊|統編|統一編號)[？?]?$/.test(text)) {
     return reply(event.replyToken, textMsg("仙加味商行｜統一編號：00702569。商品與交易事項請在此對話洽詢仙加味官方 LINE（@762jybnm）。"));
   }
@@ -2036,6 +2037,13 @@ async function handleMessage(event) {
     state.cart = state.cart.filter(item => !hasUnavailableCombo([item]));
     if (!state.checkout?.trial) state.checkout = null;
     return reply(event.replyToken, cartFlex(state));
+  }
+  if (state.checkout && sourceAttribution.isCheckoutWebsitePrefill(incomingText)) {
+    const hold = trialCheckoutHold(state);
+    return reply(event.replyToken, hold ? trialCheckoutHoldReply(hold) : textMsg(
+      "目前的填寫與購買清單已保留，尚未送出。請繼續填寫，或先取消這次填寫再查商品或申請試喝。", [
+        { label: "取消這次填寫", text: "取消" }, { label: "人工客服", text: "我要人工客服" },
+      ]));
   }
   const navigation = state.checkout ? checkoutNavigationReply(state, text) : null;
   if (navigation) return reply(event.replyToken, navigation);
