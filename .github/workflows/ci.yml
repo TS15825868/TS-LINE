@@ -24,6 +24,8 @@ on:
       - 'server.js'
       - 'package.json'
       - 'package-lock.json'
+      - 'line-entry-trial-guard.js'
+      - 'line-entry-trial-guard.test.js'
       - '.github/workflows/ci.yml'
   workflow_dispatch:
   # Weekly offline audit preserves new-advisory coverage after retiring
@@ -72,6 +74,8 @@ on:
       - 'line-formal-media-route.test.js'
       - 'line-rich-menu-sync.js'
       - 'line-rich-menu-sync.test.js'
+      - 'line-entry-trial-guard.js'
+      - 'line-entry-trial-guard.test.js'
       - '.github/workflows/ci.yml'
 
 permissions:
