@@ -525,15 +525,16 @@ assert.match(source,/if \(!claimReplyToken\(token\)\)/);
 })().catch(e=>{console.error(e);process.exitCode=1});
 
 // Trial checkout uses its own item; a customer may keep an unrelated retail cart.
+assert.match(source,/if \(state\.checkout\) \{\s+const navigation = checkoutNavigationReply\(state, text\);\s+if \(navigation\) return reply/);
 const trialStart=source.indexOf("function trialCheckoutHold(state)");
 const trialHelpersEnd=source.indexOf("async function saveCRM(",trialStart);
 const trialNext=source.indexOf("async function continueCheckout(");
 const trialNextEnd=source.indexOf("// Only a one-to-one LINE chat",trialNext);
 assert.ok(trialStart>0&&trialHelpersEnd>trialStart&&trialNext>trialHelpersEnd&&trialNextEnd>trialNext);
 const trialFlowFactory=vm.runInNewContext(
-  "(function({DATA,trialShippingOption,flexCard,textMsg,mainQuick,reply,orderNoticeForCart,cartTotal,money,sanitizeUserText,hasUnavailableCombo,cartFlex,saveCRM,withLineLoadingIndicator,require}){"+
+  "(function({DATA,trialShippingOption,flexCard,textMsg,mainQuick,reply,orderNoticeForCart,cartTotal,money,sanitizeUserText,hasUnavailableCombo,cartFlex,saveCRM,withLineLoadingIndicator,require,productMenuReply,recommendReply,comboMenuReply}){"+
   source.slice(trialStart,trialHelpersEnd)+source.slice(trialNext,trialNextEnd)+
-  "return {startTrialCheckout,startCheckout,continueCheckout};})");
+  "return {startTrialCheckout,startCheckout,continueCheckout,checkoutNavigationReply};})");
 const testTrialShipment={id:"shop",label:"7-11店到店",fee:60};
 const testTrialEvent={webhookEventId:"OFFLINE_TRIAL_1",replyToken:"offline-trial",source:{type:"user",userId:"U"+"d".repeat(32)}};
 const fixtureRetail=()=>[{id:"guilu-gao",name:"龜鹿膏",qty:1,total:1800,unit:"罐"}];
@@ -541,7 +542,7 @@ const fakeTrialFlow=saveCRM=>trialFlowFactory({
   DATA:{trialCampaign:{contents:"30cc小玻璃罐×3罐"}},trialShippingOption:id=>id==="shop"?testTrialShipment:null,
   flexCard:(title,text,actions)=>({title,text,actions}),textMsg:(text,actions)=>({text,actions}),mainQuick:()=>[],reply:(_token,message)=>message,
   orderNoticeForCart:()=>"離線交期",cartTotal:items=>items.reduce((n,item)=>n+item.total,0),money:n=>"NT$"+n,
-  sanitizeUserText:s=>s,hasUnavailableCombo:()=>false,cartFlex:()=>({title:"購買清單"}),saveCRM,withLineLoadingIndicator:(_event,run)=>run(),require
+  sanitizeUserText:s=>s,hasUnavailableCombo:()=>false,cartFlex:()=>({title:"購買清單"}),productMenuReply:()=>({title:"看產品"}),recommendReply:()=>({title:"幫我推薦"}),comboMenuReply:()=>({title:"搭配組合"}),saveCRM,withLineLoadingIndicator:(_event,run)=>run(),require
 });
 (async()=>{
   const cancelled={cart:fixtureRetail(),checkout:null};
@@ -550,6 +551,14 @@ const fakeTrialFlow=saveCRM=>trialFlowFactory({
   const fake=fakeTrialFlow(p=>{count++;payload=p;return new Promise(resolve=>{resolveCRM=resolve});});
   assert.match(fake.startTrialCheckout(cancelled,"shop").text,/免費|僅收/);
   assert.equal(JSON.stringify(cancelled.cart),retail,"選配送不可覆蓋購買清單");
+  const openTrial=JSON.stringify(cancelled.checkout);
+  assert.equal(fake.checkoutNavigationReply(cancelled,"看產品").title,"看產品");
+  assert.equal(fake.checkoutNavigationReply(cancelled,"查看購買清單").title,"購買清單");
+  assert.equal(fake.checkoutNavigationReply(cancelled,"幫我推薦").title,"幫我推薦");
+  assert.equal(fake.checkoutNavigationReply(cancelled,"搭配組合").title,"搭配組合");
+  assert.match(fake.checkoutNavigationReply(cancelled,"返回主選單").text,/填寫已保留/);
+  assert.equal(JSON.stringify(cancelled.checkout),openTrial,"導覽不能被當作姓名、電話或地址");
+  assert.equal(fake.checkoutNavigationReply(cancelled,"離線測試姓名"),null);
   await fake.continueCheckout(testTrialEvent,cancelled,"離線測試");
   assert.equal(cancelled.checkout.step,"phone");
   assert.equal(fake.startTrialCheckout(cancelled,"shop").title,"試喝資料填寫中");

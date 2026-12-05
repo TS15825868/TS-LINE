@@ -1232,7 +1232,7 @@ function startTrialCheckout(state, shippingChoice) {
   return flexCard(
     "申請試喝｜第一步",
     `${trialContents}，${trial.productFeeText || "試喝品免費"}；本次僅收${shipping}運費${fee}元。\n\n請直接回覆收件人姓名。`,
-    [{ label: "取消", text: "取消" }]
+    [{ label: "取消", text: "取消" }, { label: "返回商品", text: "看產品" }, { label: "人工客服", text: "我要人工客服" }]
   );
 }
 
@@ -1276,6 +1276,18 @@ function orderSummary(state) {
       { label: "取消", text: "取消" },
     ]
   );
+}
+
+// Read-only navigation is never a name, phone or address, even mid-checkout.
+function checkoutNavigationReply(state, text) {
+  if (/^(看產品|查看產品|看商品|產品|產品總覽)$/.test(text)) return productMenuReply();
+  if (/^(購物車|查看購物車|購買清單|查看購買清單)$/.test(text)) return cartFlex(state);
+  if (text === "幫我推薦") return recommendReply();
+  if (text === "搭配組合") return comboMenuReply();
+  if (text === "主選單" || text === "返回主選單") {
+    return textMsg("目前的填寫已保留，尚未送出。可以繼續填寫，或輸入「取消」。", mainQuick());
+  }
+  return null;
 }
 
 async function saveCRM(payload) {
@@ -2009,7 +2021,11 @@ async function handleMessage(event) {
     if (!state.checkout?.trial) state.checkout = null;
     return reply(event.replyToken, cartFlex(state));
   }
-  if (state.checkout) return continueCheckout(event, state, text);
+  if (state.checkout) {
+    const navigation = checkoutNavigationReply(state, text);
+    if (navigation) return reply(event.replyToken, navigation);
+    return continueCheckout(event, state, text);
+  }
 
   if (danshenMenu.variants().some(p => p.name === text)) {
     const chosen = danshenMenu.variants().find(p => p.name === text);
