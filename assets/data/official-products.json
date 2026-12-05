@@ -35,7 +35,15 @@
         "sameShotRelativeProportions": true,
         "productRedrawn": false,
         "role": "supplemental packaging gallery; approved primary image unchanged"
-      }
+      },
+      "usage": [
+        "食用時間可依個人使用習慣與作息時間安排",
+        "一般每次取約一顆玻璃小彈珠大小，依產品標示及個人飲食習慣適量調整",
+        "第一次嘗試或還不熟悉味道時，可先少量食用。",
+        "可直接食用，或加入約100～300mL溫熱水化開；水量越多口感越清淡",
+        "日常可每日一次，亦可依標示及個人習慣安排早上、下午各一次",
+        "100g／罐，使用次數與天數依實際取用量及頻率而異，非開封保存期限"
+      ]
     },
     {
       "id": "guilu-drink-30",
@@ -60,7 +68,12 @@
       "displayName": "龜鹿飲30cc玻璃罐",
       "form": "液態即飲",
       "publicProductMasterVersion": "2026-10-08-four-active-public-products-retired-jiao-tangkuai",
-      "usageAdjustment": "可依個人需求調整"
+      "usageAdjustment": "可依個人需求調整",
+      "usage": [
+        "每日 1–2 罐",
+        "第一次嘗試或還不熟悉味道時，可先少量食用。",
+        "以每次一罐計，11罐共11次；每天1罐為11天，每天2罐為5整天另1罐"
+      ]
     },
     {
       "id": "guilu-drink-180",
@@ -83,7 +96,12 @@
       "usageTiming": "飲用時間可依個人使用習慣與作息時間安排",
       "displayName": "龜鹿飲180cc鋁袋",
       "form": "液態即飲",
-      "publicProductMasterVersion": "2026-10-08-four-active-public-products-retired-jiao-tangkuai"
+      "publicProductMasterVersion": "2026-10-08-four-active-public-products-retired-jiao-tangkuai",
+      "usage": [
+        "每日一包",
+        "第一次嘗試或還不熟悉味道時，可先少量食用。",
+        "選購11包，以每天1包換算可喝11天；不是開封保存期限"
+      ]
     },
     {
       "id": "luerong-fen",
@@ -98,7 +116,14 @@
       "approvedDm": "https://ts15825868.github.io/xianjiawei/images/dm-final/04_luerong-fen-75g-dm.jpg?v=20260814-product-modal-media-v3",
       "displayName": "鹿茸粉",
       "form": "粉末",
-      "publicProductMasterVersion": "2026-10-08-four-active-public-products-retired-jiao-tangkuai"
+      "publicProductMasterVersion": "2026-10-08-four-active-public-products-retired-jiao-tangkuai",
+      "usage": [
+        "使用時間可依個人使用習慣與作息時間安排",
+        "第一次嘗試或還不熟悉味道時，可先少量食用。",
+        "可依飲品量調整濃淡",
+        "75g／罐，營養標示每份3g、每罐25份；非建議每次用量",
+        "使用次數與天數依實際取用量及頻率而異"
+      ]
     },
     {
       "id": "qixuan-guilu-drink-powder",
