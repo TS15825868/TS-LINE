@@ -191,7 +191,7 @@ for(const entry of partnerEntries){
 }
 assert(server.includes('if (text === "參仲四物飲")'));
 assert(server.includes('absoluteUrl("product-jinan-siwuyin.html")'));
-assert(server.includes("normalizeProductEntry(text)"));
+assert(server.includes("sourceAttribution.normalizeProductEntry(sourceAttribution.normalizeBusinessEntry(incomingText))"));
 console.log("PASS all seven official partner-product entry links with preserved inquiry routing");
 
 
