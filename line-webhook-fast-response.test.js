@@ -556,6 +556,66 @@ const fakeTrialFlow=saveCRM=>trialFlowFactory({
   orderNoticeForCart:()=>"離線交期",cartTotal:items=>items.reduce((n,item)=>n+item.total,0),money:n=>"NT$"+n,
   sanitizeUserText:s=>s,hasUnavailableCombo:()=>false,cartFlex:()=>({title:"購買清單"}),productMenuReply:()=>({title:"看產品"}),recommendReply:()=>({title:"幫我推薦"}),comboMenuReply:()=>({title:"搭配組合"}),faqReply:()=>({title:"常見問題"}),saveCRM,withLineLoadingIndicator:(_event,run)=>run(),require
 });
+// Exercise the actual website-prefill dispatch branch and checkout input parser offline.
+const sourceAttribution=require("./line-source-attribution");
+const webGuardStart=source.indexOf("  if (state.checkout && sourceAttribution.isCheckoutWebsitePrefill(incomingText))");
+const webGuardEnd=source.indexOf("  if (state.checkout) return continueCheckout(event, state, text);",webGuardStart);
+assert.ok(webGuardStart>0&&webGuardEnd>webGuardStart);
+assert.match(source,/const incomingText = sanitizeUserText\(event\.message\.text, 500\)/);
+const routeCheckout=vm.runInNewContext(
+  "(async function({state,incomingText,event,sourceAttribution,trialCheckoutHold,trialCheckoutHoldReply,reply,textMsg,checkoutNavigationReply,continueCheckout}){"+
+  "let text = sourceAttribution.normalizeProductEntry(sourceAttribution.normalizeBusinessEntry(incomingText));"+
+  source.slice(webGuardStart,webGuardEnd)+
+  "if (state.checkout) return continueCheckout(event, state, text);return null;})");
+(async()=>{
+  const fake=fakeTrialFlow(()=>{throw Error("Must not send an order while filling");});
+  const run=(state,incomingText)=>routeCheckout({
+    state,incomingText,event:testTrialEvent,sourceAttribution,
+    trialCheckoutHold:()=>null,trialCheckoutHoldReply:()=>{throw Error("Unexpected pending receipt");},
+    reply:(_token,message)=>message,textMsg:(text,actions)=>({text,actions}),
+    checkoutNavigationReply:fake.checkoutNavigationReply,continueCheckout:fake.continueCheckout
+  });
+  const knownPrefills=[
+    "我從仙加味官網龜鹿膏商品頁進來，我想了解龜鹿膏100g的使用與購買方式。",
+    "我從仙加味官網龜鹿飲30cc玻璃罐商品頁進來，我想了解龜鹿飲30cc玻璃罐的使用、交期與購買方式。",
+    "我從仙加味官網龜鹿飲180cc鋁袋商品頁進來，我想了解龜鹿飲180cc鋁袋的使用、交期與購買方式。",
+    "我從仙加味官網鹿茸粉商品頁進來，我想了解鹿茸粉75g的使用與購買方式。",
+    "我從仙加味官網試喝頁進來，想申請龜鹿飲30cc試喝組。",
+    "我想申請龜鹿飲30cc試喝組。",
+    "我是經親友介紹認識仙加味，想申請龜鹿飲30cc試喝組。",
+    "我想了解龜鹿飲30cc玻璃罐的價格與目前方案。",
+    "我想了解龜鹿飲180cc鋁袋的價格與目前方案。",
+    ...sourceAttribution.PARTNER_ENTRY_PREFILLS.map(entry=>entry.message)
+  ];
+  for(const incoming of knownPrefills){
+    const draft={cart:fixtureRetail(),checkout:{step:"name",trial:false,payment:"匯款",shipping:"宅配"}};
+    for(const step of ["name","address"]){
+      draft.checkout.step=step;
+      const before=JSON.stringify(draft);
+      const result=await run(draft,incoming);
+      assert.match(result.text,/目前的填寫與購買清單已保留/);
+      assert.equal(JSON.stringify(draft),before,"Exact website CTA must not alter checkout or cart");
+    }
+    assert.equal(await run({cart:[],checkout:null},incoming),null,"No active checkout may consume website routing");
+  }
+  const trialDraft={cart:fixtureRetail(),checkout:null};
+  fake.startTrialCheckout(trialDraft,"shop");
+  const trialBefore=JSON.stringify(trialDraft);
+  assert.match((await run(trialDraft,knownPrefills[6])).text,/目前的填寫與購買清單已保留/);
+  assert.equal(JSON.stringify(trialDraft),trialBefore,"Referral CTA must not reset in-progress trial");
+  assert.equal(sourceAttribution.isCheckoutWebsitePrefill("試喝路一段"),false);
+  assert.equal(sourceAttribution.isCheckoutWebsitePrefill(knownPrefills[6]+"其他"),false,"Exact allowlist, not keyword interception");
+  const ordinary={cart:fixtureRetail(),checkout:{step:"name",trial:false,payment:"匯款",shipping:"宅配"}};
+  await run(ordinary,"測試甲");
+  assert.equal(ordinary.checkout.name,"測試甲");
+  assert.equal(ordinary.checkout.step,"phone");
+  ordinary.checkout.phone="0900000000";
+  ordinary.checkout.step="address";
+  assert.equal((await run(ordinary,"試喝路一段100號")).title,"確認選購需求");
+  assert.equal(ordinary.checkout.address,"試喝路一段100號");
+  console.log("PASS website product/trial prefills never become checkout fields");
+})().catch(error=>{console.error(error);process.exitCode=1;});
+
 (async()=>{
   const cancelled={cart:fixtureRetail(),checkout:null};
   const retail=JSON.stringify(cancelled.cart);
