@@ -1189,6 +1189,13 @@ function trialCheckoutHoldReply(checkout) {
 function startTrialCheckout(state, shippingChoice) {
   const hold = trialCheckoutHold(state);
   if (hold) return trialCheckoutHoldReply(hold);
+  if (state.checkout) {
+    return flexCard(
+      state.checkout.trial ? "試喝資料填寫中" : "選購資料填寫中",
+      "請繼續目前的填寫，或取消後再切換；您的購買清單會保留。",
+      [{ label: "取消這次填寫", text: "取消" }, { label: "人工客服", text: "我要人工客服" }]
+    );
+  }
   const trial = DATA.trialCampaign || {};
   const option = trialShippingOption(shippingChoice);
   if (!option) {
@@ -1202,7 +1209,7 @@ function startTrialCheckout(state, shippingChoice) {
   const fee = option.fee;
   const trialName = String(trial.title || "龜鹿飲30cc試喝組");
   const trialContents = String(trial.contents || "30cc小玻璃罐×3罐");
-  state.cart = [{
+  const trialItem = {
     id: "guilu-drink-30-trial",
     name: `${trialName}（${trialContents.replace(/^30cc小玻璃罐×/, "").replace(/罐$/, "罐")}）`,
     qty: 1,
@@ -1210,7 +1217,7 @@ function startTrialCheckout(state, shippingChoice) {
     total: fee,
     label: `試喝品免費｜${shipping}運費${fee}元`,
     trial: true,
-  }];
+  };
   state.checkout = {
     step: "name",
     name: "",
@@ -1220,6 +1227,7 @@ function startTrialCheckout(state, shippingChoice) {
     address: "",
     trial: true,
     trialFee: fee,
+    trialItem,
   };
   return flexCard(
     "申請試喝｜第一步",
@@ -1232,6 +1240,11 @@ function startCheckout(state) {
   if (hasUnavailableCombo(state.cart)) return cartFlex(state);
   const hold = trialCheckoutHold(state);
   if (hold) return trialCheckoutHoldReply(hold);
+  if (state.checkout?.trial) {
+    return flexCard("試喝資料填寫中", "請完成試喝填寫，或取消後再進行一般訂購；您的購買清單會保留。", [
+      { label: "取消試喝填寫", text: "取消" }, { label: "人工客服", text: "我要人工客服" },
+    ]);
+  }
   state.checkout = { step: "name", name: "", phone: "", payment: "", shipping: "", address: "" };
   return flexCard("第一步｜收件姓名", "請輸入收件人姓名，例如 王先生。", [{ label: "取消", text: "取消" }]);
 }
@@ -1243,11 +1256,21 @@ function cartSubtotalNotice(cart) {
   return `商品小計：${money(cartTotal(cart))}（未含運費）；配送及付款由專人確認`;
 }
 
+// Trial items belong to the active request, never to the retail cart.
+function checkoutItems(state) {
+  if (!state.checkout?.trial) return state.cart;
+  return state.checkout.trialItem ? [state.checkout.trialItem] : [];
+}
+
 function orderSummary(state) {
   const checkout = state.checkout;
+  const items = checkoutItems(state);
+  const subject = checkout.trial ? "試喝內容" : "購買商品";
+  const confirmation = checkout.trial ? "尚未送出" : "尚未成立訂單";
+  const amount = checkout.trial ? `試喝品免費；僅收運費${money(checkout.trialFee)}` : cartSubtotalNotice(items);
   return flexCard(
-    "確認選購需求",
-    `購買商品：\n${state.cart.map(item => `${item.name} × ${item.qty}${item.unit}`).join("\n")}\n\n${cartSubtotalNotice(state.cart)}（尚未成立訂單）\n姓名：${checkout.name}\n電話：${checkout.phone}\n付款：${checkout.payment}\n配送：${checkout.shipping}\n地址／門市：${checkout.address}\n\n${orderNoticeForCart(state.cart)}`,
+    checkout.trial ? "確認試喝申請" : "確認選購需求",
+    `${subject}：\n${items.map(item => `${item.name} × ${item.qty}${item.unit}`).join("\n")}\n\n${amount}（${confirmation}）\n姓名：${checkout.name}\n電話：${checkout.phone}\n付款：${checkout.payment}\n配送：${checkout.shipping}\n地址／門市：${checkout.address}\n\n${orderNoticeForCart(items)}`,
     [
       { label: "確認送出", text: "確認送出" },
       { label: "取消", text: "取消" },
@@ -1292,7 +1315,7 @@ async function continueCheckout(event, state, text) {
 
   if (text === "取消") {
     state.checkout = null;
-    return reply(event.replyToken, textMsg("已取消結帳。", mainQuick()));
+    return reply(event.replyToken, textMsg(checkout.trial ? "已取消試喝填寫，原購買清單不受影響。" : "已取消結帳。", mainQuick()));
   }
 
   if (checkout.step === "name") {
@@ -1377,8 +1400,10 @@ async function continueCheckout(event, state, text) {
     if (text !== "確認送出") return reply(event.replyToken, orderSummary(state));
 
     if (checkout.sending) return reply(event.replyToken, textMsg("訂單正在確認中，請稍候，不需要重複送出。"));
-    if (hasUnavailableCombo(state.cart)) return reply(event.replyToken, cartFlex(state));
-    const finalNotice = orderNoticeForCart(state.cart);
+    const items = checkoutItems(state);
+    if (!items.length && checkout.trial) return reply(event.replyToken, textMsg("無法確認這筆試喝內容。請取消後重新選擇配送，或洽人工客服。", [{ label: "取消", text: "取消" }, { label: "人工客服", text: "我要人工客服" }]));
+    if (hasUnavailableCombo(items)) return reply(event.replyToken, cartFlex(state));
+    const finalNotice = orderNoticeForCart(items);
     // 一般購物需求只交人工報價，不送未確認金額至正式 CRM 訂單。
     if (!checkout.trial) {
       const summary = "【LINE 選購需求｜待人工報價】\n" + state.cart.map(v=>v.name+" × "+v.qty+v.unit).join("\n") + "\n聯絡人："+checkout.name+"\n電話："+checkout.phone+"\n付款偏好："+checkout.payment+"\n配送："+checkout.shipping+"\n地址："+checkout.address+"\n價格、優惠、運費及正式訂單均待人工確認。";
@@ -1399,7 +1424,7 @@ async function continueCheckout(event, state, text) {
       return reply(event.replyToken,textMsg(sent?"選購需求已送出，仙加味將由專人確認報價、優惠、運費及交期；目前尚未成立正式訂單。":"需求暫未確認送達，購物車已保留。請稍後重試或聯絡人工客服。",sent?mainQuick():[{label:"重新送出",text:"確認送出"},{label:"人工客服",text:"我要人工客服"}]));
     }
     // 訂單送出前依最新已核准售價重新核對其他商品，避免過期購物車價格流入 CRM。
-    for (const item of state.cart) {
+    for (const item of items) {
       if (!item.partner) continue;
       const product = publicCatalog.current().find(entry => entry.id === item.id);
       const retail = product && partnerRetail(product);
@@ -1416,11 +1441,12 @@ async function continueCheckout(event, state, text) {
     }
     // Keep the same ID on timeout/retry so CRM can reject duplicate writes.
     checkout.orderId ||= "XJW" + require("node:crypto").randomUUID();
+    const { trialItem: localTrialItem, ...checkoutFields } = checkout;
     const payload = {
       userId: event.source.userId || "",
-      cart: state.cart,
-      total: cartTotal(state.cart),
-      ...checkout,
+      cart: items,
+      total: cartTotal(items),
+      ...checkoutFields,
       orderType: checkout.trial ? "trial" : "purchase",
       campaignId: checkout.trial ? "guilu-drink-30-evergreen-trial" : "",
       createdAt: new Date().toISOString(),
@@ -1450,8 +1476,7 @@ async function continueCheckout(event, state, text) {
       );
     }
     const orderId = result.orderId || result.order_id || "";
-    state.cart = [];
-    state.checkout = null;
+    state.checkout = null; // Trial success must not clear the independent retail cart.
 
     return reply(
       event.replyToken,
@@ -1981,7 +2006,7 @@ async function handleMessage(event) {
   if (text === "移除舊組合" && hasUnavailableCombo(state.cart)) {
     if (state.checkout?.sending) return reply(event.replyToken, textMsg("需求正在送出，請稍候。"));
     state.cart = state.cart.filter(item => !hasUnavailableCombo([item]));
-    state.checkout = null;
+    if (!state.checkout?.trial) state.checkout = null;
     return reply(event.replyToken, cartFlex(state));
   }
   if (state.checkout) return continueCheckout(event, state, text);
