@@ -7,7 +7,7 @@ const byId=new Map((knowledge.answers||[])
   .filter(item=>typeof item?.id==="string"&&typeof item?.answer==="string")
   .map(item=>[item.id,item.answer.trim()]));
 const retired=/柒玄茶|龜鹿湯塊|龜鹿膠|台興山產/;
-const privateOrMedical=/疾病|症狀|治療|醫療|醫師|藥師|用藥|禁忌|懷孕|孕婦|糖尿病|高血壓|血壓|腫瘤|癌症|副作用|關節|疲勞|失眠|手術|中風|心臟病|腎臟病/;
+const privateOrMedical=/疾病|症狀|治療|醫療|醫師|藥師|用藥|禁忌|懷孕|孕婦|糖尿病|高血壓|血壓|腫瘤|癌症|副作用|關節|疲勞|失眠|手術|中風|心臟病|腎臟病|不舒服|不適|過敏|服藥|疼痛|痛風|發燒|腹瀉|頭暈|胸痛|肚子痛|孕|哺乳|嬰幼兒|小孩|兒童/;
 
 function approvedAnswer(id){
   const answer=byId.get(id);
@@ -32,6 +32,12 @@ function matchApprovedFaq(question){
   if(/龜鹿飲|30(?:cc|毫升)|180(?:cc|毫升)/i.test(text)&&
      /直接飲用|直接喝|開罐.*喝|開封.*喝/.test(text))
     return approvedAnswer("drink-direct-use");
+  // 純食品份量及口感問題，不攔截醫療、訂單、運送與保存期限問題。
+  const amount=/怎麼吃|怎麼喝|怎麼泡|多少水|水量|濃淡|多少量|用量|份量|幾次|吃多久|喝多久|用多久|幾天|分次|分兩次|一天幾|每天幾|小彈珠|初次|第一次/;
+  const other=/出貨|寄出|物流|配送|價格|多少錢|下單|訂單|買幾|優惠|運費|效期|保存期限|保質期|保存多久|放多久|隔夜|隔天|明天喝|冰箱|冷藏多久|功效|效果|有效|改善|治療|吃了會|可不可以吃|能不能吃|適合我|選|試喝/;
+  const matches=[[/龜鹿膏/,"gao-use"],[/30(?:cc|毫升|ml)/i,"drink30-use-duration"],[/180(?:cc|毫升|ml)/i,"drink180-use-duration"],[/鹿茸粉/,"powder-use-duration"],[/二珍寶|四珍寶/,"partner-use-duration"]].filter(([pattern])=>pattern.test(text));
+  if(matches.length===1 && amount.test(text) && !other.test(text))return approvedAnswer(matches[0][1]);
+  if(matches.length===0 && /^(第一次吃食補可以少量嗎|沖泡水量會影響濃淡嗎)[？?]?$/.test(text))return approvedAnswer("food-taste-portion");
   if(/第一次|初次|新手|沒買過/.test(text)&&/選|買|試喝|哪個|入門/.test(text))
     return approvedAnswer("first-time-choice");
   if(/送長輩|送禮|給長輩/.test(text)&&/送|禮物|禮盒|推薦|選|適合/.test(text))
