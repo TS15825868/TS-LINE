@@ -17,4 +17,9 @@ for(const file of ["./line-sales-master.json","./assets/data/official-products.j
   assert.doesNotMatch(drink.usage.join(" "),/22次|分兩次/,file);
   assert.match(powder.usage.join(" "),/每份3g、每罐25份；非建議每次用量/,file);
 }
-console.log("PASS portion FAQ and safety boundaries");
+for(const q of ["沖泡水量會影響濃淡嗎","食補沖泡水量怎麼調整","養生茶水量怎麼調整"]){
+  const a=matchApprovedFaq(q);assert.equal(a?.id,"portion-general",q);assert.match(a.text,/較清淡/);
+}
+for(const [q,id] of [["30cc可以喝幾天","portion-drink-30"],["180cc選購11包一天一包喝幾天","portion-drink-180"],["180cc需要多久才出貨","drink-shipping"],["30cc冷藏配送要幾天才出貨","drink-shipping"],["180cc打開後直接喝嗎","drink-direct-use"],["180cc明天怎麼喝","portion-drink-180"]])assert.equal(matchApprovedFaq(q)?.id,id,q);
+for(const q of ["30cc開罐後可以放幾天","180cc冷藏可以放幾天","180cc放幾天還能喝","180cc開袋後幾小時可以喝","180cc冷藏2天後加熱喝嗎","180cc開封後室溫可放多久","30cc開罐後放了兩天還可以喝嗎","180cc冷藏留到明天","180cc冷藏留到明天怎麼喝","180cc開封放一晚怎麼喝","180cc開罐後放了1晚能不能直接喝","180cc過夜直接喝嗎","龜鹿膏吃多久有效","鹿茸粉過敏怎麼泡","四珍寶兒童吃幾次","180cc隔天喝","30cc保存多久","龜鹿膏跟鹿茸粉怎麼泡"])assert.equal(matchApprovedFaq(q),null,q);
+console.log("PASS portion FAQ, storage routing and safety boundaries");
