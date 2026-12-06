@@ -14,6 +14,7 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const { isSensitiveHealthQuestion, isExplicitDoctorReferralRequest, isEmergencyHealthQuestion } = require("./medical-referral-policy");
+const { websiteUsageReply } = require("./line-website-usage-guide");
 const { hasUnavailableCombo } = require("./line-order-cart");
 const ownerAlert = require("./line-owner-alert-runtime");
 const customerReceipts = require("./line-customer-receipts");
@@ -2248,6 +2249,9 @@ async function handleMessage(event) {
       ),
     });
   }
+
+  const siteUsage = websiteUsageReply(text);
+  if (siteUsage) return reply(event.replyToken, textMsg(siteUsage.text, siteUsage.items));
 
   const websiteIntent = detectWebsiteIntent(text);
   if (websiteIntent === "trial") return reply(event.replyToken, trialCampaignReply());
