@@ -32,3 +32,55 @@ test("safety, cart, combo, and product chooser still run before the route", () =
   }
   assert.ok(i<text.indexOf("const websiteIntent = detectWebsiteIntent(text);"));
 });
+
+test("real message handler treats recipe shortcuts as read-only during any active form", async () => {
+  const { runInNewContext } = require("node:vm");
+  const source = fs.readFileSync(require.resolve("./server"), "utf8");
+  const slice = (start, end) => {
+    const a = source.indexOf(start), b = source.indexOf(end, a + start.length);
+    assert.ok(a >= 0 && b > a, start);
+    return source.slice(a, b);
+  };
+  const helpers = slice("function quick(items)", "function buttonAction(");
+  const handler = slice("async function handleMessage(event)", "function recordCustomerReplyTiming(");
+  const cases = [
+    { checkout: { step: "name", trial: true } },
+    { checkout: { step: "name" } },
+    { businessInquiry: { step: "business", data: {} } },
+    { businessInquiry: { step: "details", data: {} } },
+    { merchantOrderInquiry: { step: "contact", data: {} } },
+    { merchantQuickOrder: { items: [], awaitingCustomQuantity: true } },
+    { consumerCustomQuantityId: "drink30" },
+  ];
+  const entry = { normalizeProductEntry: v => v, normalizeBusinessEntry: v => v, isCheckoutWebsitePrefill: () => false };
+  for (const fixture of cases) {
+    for (const input of ["怎麼泡茶？", "我從官網料理頁進來，想詢問產品料理與沖泡方式。"]) {
+      const state = structuredClone(fixture);
+      const sent = [];
+      const send = runInNewContext(helpers + handler + "\nhandleMessage", {
+        require(request) {
+          assert.equal(request, "./line-source-attribution");
+          return entry;
+        },
+        sanitizeUserText: v => v.trim(),
+        serviceInquiryReply: () => null,
+        getState: () => state,
+        websiteUsageReply,
+        reply: (token, body) => { sent.push([token, body]); return true; },
+        process: { env: {} }, DATA: { products: [] }, mainQuick: () => [],
+        isEmergencyHealthQuestion: () => false, isExplicitDoctorReferralRequest: () => false,
+        isSensitiveHealthQuestion: () => false, checkoutNavigationReply: () => null,
+        continueCheckout: () => assert.fail("a recipe shortcut was passed to checkout as form input"),
+      });
+      assert.equal(await send({ message: { type: "text", text: input }, source: { userId: "fixture-only" }, replyToken: "offline" }), true);
+      assert.deepEqual(state, fixture);
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0][0], "offline");
+      const body = sent[0][1];
+      assert.equal(body.type, "text");
+      assert.match(body.text, /這則訊息未填入表單/);
+      assert.equal(body.quickReply.items[0].action.uri, websiteUsageReply(input).items[0].uri);
+      assert.equal(body.quickReply.items[2].action.text, "我要人工客服");
+    }
+  }
+});

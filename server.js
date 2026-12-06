@@ -1617,6 +1617,16 @@ async function handleMessage(event) {
     }
     return reply(event.replyToken, flexCard("仙加味｜聯絡我們", "商品、訂單及配送請透過官方 LINE；批發及合作亦可聯絡業務。", [{label:"官方 LINE 客服",text:"官方客服留言"},{label:"聯絡業務",uri:"https://line.me/ti/p/gpgcEZ0HHE"},{label:"請業務聯絡我",text:"請業務聯絡我"},{label:"看產品",text:"看產品"}]));
   }
+  // Exact recipe shortcuts are read-only even while a form is waiting for free text.
+  // Match no mixed order/health requests; normal form and safety handling stay intact.
+  if (state.checkout || state.businessInquiry || state.merchantOrderInquiry ||
+      state.merchantQuickOrder || state.consumerCustomQuantityId) {
+    const recipeDuringForm = websiteUsageReply(text);
+    if (recipeDuringForm) return reply(event.replyToken, textMsg(
+      recipeDuringForm.text + "\n\n這則訊息未填入表單。要繼續原本的步驟，請依先前的提示填寫。",
+      recipeDuringForm.items,
+    ));
+  }
   // 合作資格由管理端核准的 LINE userId 白名單控制，未核准者不得進入快捷採購。
   // 以環境變數配置，不將商家身分或合作價公開寫入 GitHub。
   const approvedMerchantIds = new Set(String(process.env.XJW_APPROVED_MERCHANT_LINE_IDS || "").split(",").map(v => v.trim()).filter(Boolean));
