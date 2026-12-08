@@ -1,0 +1,31 @@
+"use strict";
+
+const ROOT = "https://ts15825868.github.io/xianjiawei/";
+const ROUTES = [
+  [ /^(?:料理搭配|家常食譜|料理食譜|我從官網料理頁進來，想詢問產品料理與沖泡方式)$/u,
+    "想做料理或泡茶？食譜有排骨湯、雞湯和家煮茶；手上有商品，可先按品項查沖泡、取用和保存。",
+    "看料理食譜", "recipes.html" ],
+  [ /^(?:怎麼燉湯|煮湯食譜|燉湯做法|家常湯品)$/u,
+    "用瓦斯爐或電磁爐煮湯，湯滾轉小火再開始計時。雞塊、整支雞腿和排骨的做法分開，可按食材直接找。",
+    "看家常湯做法", "recipes.html#xjw-recipes-part-2" ],
+  [ /^(?:怎麼泡茶|茶怎麼泡|泡茶做法|紅棗枸杞茶怎麼煮)$/u,
+    "紅棗枸杞茶可以先煮紅棗，枸杞最後約 3 分鐘再放。家煮茶和原廠茶包分開看；茶包的水量和時間照包裝。",
+    "看茶飲泡法", "recipes.html#tea-timing" ],
+  [ /^(?:電鍋怎麼用|電鍋怎麼溫一碗|電鍋溫一碗)$/u,
+    "用傳統電鍋溫一碗時，碗內飲用水和外鍋水要分開。外鍋水依機型；開關跳起後小心蒸氣，攪到膏湯塊化開。",
+    "看電鍋步驟", "recipes.html#steam-a-bowl" ],
+  [ /^(?:使用指南|看商品用法)$/u,
+    "可以按手上的商品看怎麼沖泡、搭餐和保存。不同品項的份量不要互相套用。",
+    "看使用指南", "guide.html" ],
+];
+function websiteUsageReply(text) {
+  const value = String(text || "").trim().replace(/[？?。！!]+$/u, "").trim();
+  const route = ROUTES.find(([pattern]) => pattern.test(value));
+  if (!route) return null;
+  const [, message, label, path] = route;
+  const next = path === "guide.html"
+    ? { label: "看料理食譜", uri: ROOT + "recipes.html" }
+    : { label: "商品用法", uri: ROOT + "guide.html" };
+  return { text: message, items: [{ label, uri: ROOT + path }, next, { label: "人工客服", text: "我要人工客服" }] };
+}
+module.exports = { websiteUsageReply };
