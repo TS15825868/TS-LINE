@@ -1621,7 +1621,7 @@ async function handleMessage(event) {
   // Match no mixed order/health requests; normal form and safety handling stay intact.
   if (state.checkout || state.businessInquiry || state.merchantOrderInquiry ||
       state.merchantQuickOrder || state.consumerCustomQuantityId) {
-    const recipeDuringForm = websiteUsageReply(text);
+    const recipeDuringForm = websiteUsageReply(text, { inForm: true });
     if (recipeDuringForm) return reply(event.replyToken, textMsg(
       recipeDuringForm.text + "\n\n這則訊息未填入表單。要繼續原本的步驟，請依先前的提示填寫。",
       recipeDuringForm.items,

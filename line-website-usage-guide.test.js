@@ -6,7 +6,7 @@ const { websiteUsageReply } = require("./line-website-usage-guide");
 
 test("exact customer requests open the right official page", () => {
   const cases = {
-    "料理搭配":"recipes.html", "我從官網料理頁進來，想詢問產品料理與沖泡方式。":"recipes.html",
+    "料理搭配":"recipes.html",
     "怎麼燉湯？":"recipes.html#xjw-recipes-part-2", "泡茶做法":"recipes.html#tea-timing",
     "電鍋怎麼用？":"recipes.html#steam-a-bowl", "使用指南":"guide.html"
   };
@@ -17,6 +17,19 @@ test("exact customer requests open the right official page", () => {
     assert.deepEqual(result.items[2],{label:"人工客服",text:"我要人工客服"});
   }
 });
+test("official recipe inquiry answers first and opens the existing product chooser", () => {
+  const entry = "我從官網料理頁進來，想詢問產品料理與沖泡方式。";
+  const result = websiteUsageReply(entry);
+  assert.deepEqual(result.items[0], { label: "選商品看用法", text: "使用方式" });
+  for (const product of ["龜鹿飲", "龜鹿膏", "鹿茸粉"]) assert.ok(result.text.includes(product));
+  assert.equal(result.items[1].uri, "https://ts15825868.github.io/xianjiawei/recipes.html");
+  assert.deepEqual(result.items[2], { label: "人工客服", text: "我要人工客服" });
+  const server = fs.readFileSync(require.resolve("./server"), "utf8");
+  assert.match(server, /\^\(怎麼使用\|使用方式\|食用方式\|產品怎麼用\)\$\/\.test\(text\)\) \{\s*return reply\(event\.replyToken, usageChooserReply\(\)\);/u);
+  assert.equal(websiteUsageReply(entry + "我要訂購"), null);
+  assert.deepEqual(websiteUsageReply(entry, { inForm: true }), websiteUsageReply("料理搭配"));
+});
+
 test("do not intercept product, buying, medical, or casual chat", () => {
   for (const s of ["搭配組合","使用方式","我要人工客服","合作洽談","龜鹿膏怎麼用","查看購買清單","試喝","孕婦可以怎麼泡茶","突然喘不過氣，電鍋怎麼用","怎麼泡茶順便訂購","好的"]) {
     assert.equal(websiteUsageReply(s),null,s);
@@ -79,7 +92,7 @@ test("real message handler treats recipe shortcuts as read-only during any activ
       const body = sent[0][1];
       assert.equal(body.type, "text");
       assert.match(body.text, /這則訊息未填入表單/);
-      assert.equal(body.quickReply.items[0].action.uri, websiteUsageReply(input).items[0].uri);
+      assert.equal(body.quickReply.items[0].action.uri, websiteUsageReply(input, { inForm: true }).items[0].uri);
       assert.equal(body.quickReply.items[2].action.text, "我要人工客服");
     }
   }
