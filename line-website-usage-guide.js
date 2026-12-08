@@ -23,11 +23,17 @@ function websiteUsageReply(text, { inForm = false } = {}) {
   const value = String(text || "").trim().replace(/[？?。！!]+$/u, "").trim();
   if (value === RECIPE_INQUIRY && !inForm) {
     return {
-      text: "想問手上的商品怎麼煮或沖泡？請點「人工客服」後留言，告訴我們商品名稱、包裝規格，以及想煮的料理或想泡的飲品。不確定規格，寫商品名稱就可以。",
+      text: [
+        "手上的商品怎麼用？先看這幾個常見做法：",
+        "・龜鹿飲：開封即可飲用，也可以隔水溫熱；開封後請儘速喝完。",
+        "・龜鹿膏：可直接食用，或用溫熱水化開。",
+        "・鹿茸粉：可加入溫開水、牛奶或豆漿，攪拌均勻。",
+        "想看你手上這款的用法，請點「選商品看用法」。如果還找不到答案，再點「人工客服」。",
+      ].join("\n"),
       items: [
-        { label: "人工客服", text: "我要人工客服" },
-        { label: "商品用法", uri: ROOT + "guide.html" },
+        { label: "選商品看用法", text: "使用方式" },
         { label: "看食譜", uri: ROOT + "recipes.html" },
+        { label: "人工客服", text: "我要人工客服" },
       ],
     };
   }

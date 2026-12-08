@@ -17,13 +17,15 @@ test("exact customer requests open the right official page", () => {
     assert.deepEqual(result.items[2],{label:"人工客服",text:"我要人工客服"});
   }
 });
-test("official recipe inquiry offers human help first without sending a message", () => {
+test("official recipe inquiry answers first and opens the existing product chooser", () => {
   const entry = "我從官網料理頁進來，想詢問產品料理與沖泡方式。";
   const result = websiteUsageReply(entry);
-  assert.deepEqual(result.items[0], { label: "人工客服", text: "我要人工客服" });
-  assert.match(result.text, /商品名稱、包裝規格/);
-  assert.equal(result.items[1].uri, "https://ts15825868.github.io/xianjiawei/guide.html");
-  assert.equal(result.items[2].uri, "https://ts15825868.github.io/xianjiawei/recipes.html");
+  assert.deepEqual(result.items[0], { label: "選商品看用法", text: "使用方式" });
+  for (const product of ["龜鹿飲", "龜鹿膏", "鹿茸粉"]) assert.ok(result.text.includes(product));
+  assert.equal(result.items[1].uri, "https://ts15825868.github.io/xianjiawei/recipes.html");
+  assert.deepEqual(result.items[2], { label: "人工客服", text: "我要人工客服" });
+  const server = fs.readFileSync(require.resolve("./server"), "utf8");
+  assert.match(server, /\^\(怎麼使用\|使用方式\|食用方式\|產品怎麼用\)\$\/\.test\(text\)\) \{\s*return reply\(event\.replyToken, usageChooserReply\(\)\);/u);
   assert.equal(websiteUsageReply(entry + "我要訂購"), null);
   assert.deepEqual(websiteUsageReply(entry, { inForm: true }), websiteUsageReply("料理搭配"));
 });
