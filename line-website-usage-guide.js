@@ -1,6 +1,7 @@
 "use strict";
 
 const ROOT = "https://ts15825868.github.io/xianjiawei/";
+const RECIPE_INQUIRY = "我從官網料理頁進來，想詢問產品料理與沖泡方式";
 const ROUTES = [
   [ /^(?:料理搭配|家常食譜|料理食譜|我從官網料理頁進來，想詢問產品料理與沖泡方式)$/u,
     "想做料理或泡茶？食譜有排骨湯、雞湯和家煮茶；手上有商品，可先按品項查沖泡、取用和保存。",
@@ -18,8 +19,18 @@ const ROUTES = [
     "可以按手上的商品看怎麼沖泡、搭餐和保存。不同品項的份量不要互相套用。",
     "看使用指南", "guide.html" ],
 ];
-function websiteUsageReply(text) {
+function websiteUsageReply(text, { inForm = false } = {}) {
   const value = String(text || "").trim().replace(/[？?。！!]+$/u, "").trim();
+  if (value === RECIPE_INQUIRY && !inForm) {
+    return {
+      text: "想問手上的商品怎麼煮或沖泡？請點「人工客服」後留言，告訴我們商品名稱、包裝規格，以及想煮的料理或想泡的飲品。不確定規格，寫商品名稱就可以。",
+      items: [
+        { label: "人工客服", text: "我要人工客服" },
+        { label: "商品用法", uri: ROOT + "guide.html" },
+        { label: "看食譜", uri: ROOT + "recipes.html" },
+      ],
+    };
+  }
   const route = ROUTES.find(([pattern]) => pattern.test(value));
   if (!route) return null;
   const [, message, label, path] = route;
