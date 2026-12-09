@@ -1716,15 +1716,24 @@ async function handleMessage(event) {
   const isApprovedMerchant = Boolean(event.source.userId && approvedMerchantIds.has(event.source.userId));
   const merchantProducts = () => DATA.products.filter(p => p && p.id && p.name).slice(0, 12);
   const merchantItemButtons = () => merchantProducts().map(p => ({label:String(p.displayName || p.name).slice(0,20),text:"商採商品｜"+p.id})).concat([{label:"查看清單",text:"商採清單"},{label:"取消",text:"取消商採快捷"}]);
+  const quickStart = /^(商家合作|合作洽談|批發合作|商家下單|商家採購|批發下單|商家訂貨|批發訂貨)$/.test(text);
+  if (isApprovedMerchant && state.merchantQuickOrder?.sending &&
+      (quickStart || text === "取消商採快捷" || /^商採/.test(text))) {
+    return reply(event.replyToken, textMsg("採購詢價正在確認中，請勿重複送出。"));
+  }
   if (text === "取消商採快捷") {
     delete state.merchantQuickOrder;
     return reply(event.replyToken,textMsg("已取消本次商家快捷採購。",mainQuick()));
   }
-  if (isApprovedMerchant && /^(商家合作|合作洽談|批發合作|商家下單|商家採購|批發下單|商家訂貨|批發訂貨)$/.test(text)) {
+  if (isApprovedMerchant && quickStart) {
     delete state.businessInquiry;
     delete state.merchantOrderInquiry;
     state.merchantQuickOrder = {items:[]};
-    return reply(event.replyToken,textMsg("仙加味｜合作商家快捷採購\\n請點選商品，再選擇數量。可連續加入多項，最後送出採購詢價清單。價格、供貨及配送由專人確認，送出不代表正式訂單成立。",merchantItemButtons()));
+    return reply(event.replyToken, choiceCard("仙加味｜合作商家快捷採購", "先選商品和數量，再查看清單並確認送出。報價、供貨及配送由專人確認，詢價不代表訂單成立。", merchantItemButtons()));
+  }
+  const quickConfirm = /^商採確認送出(?:｜([a-f0-9-]{36}))?$/.exec(text);
+  if (isApprovedMerchant && quickConfirm && !state.merchantQuickOrder) {
+    return reply(event.replyToken, textMsg("這張採購確認卡已結束。如需新詢價，請重新輸入「商家採購」。"));
   }
   if (isApprovedMerchant && state.merchantQuickOrder) {
     const chosen = text.match(/^商採商品｜([a-zA-Z0-9_-]+)$/);
@@ -1746,24 +1755,40 @@ async function handleMessage(event) {
       const qty = Number(quantity[1]);
       const existing=state.merchantQuickOrder.items.find(v=>v.id===p.id);
       if(existing) existing.qty+=qty; else state.merchantQuickOrder.items.push({id:p.id,name:p.displayName||p.name,qty,unit:orderUnit(p)});
+      delete state.merchantQuickOrder.reviewId;
       delete state.merchantQuickOrder.selectedId;
       delete state.merchantQuickOrder.awaitingCustomQuantity;
       return reply(event.replyToken,choiceCard("已加入採購清單", "已加入 "+p.name+" × "+qty+"。可繼續選商品或查看清單。",[{label:"繼續選商品",text:"商採選商品"},{label:"查看清單",text:"商採清單"},{label:"取消",text:"取消商採快捷"}]));
     }
     if (text === "商採選商品") return reply(event.replyToken,choiceCard("選擇採購商品", "請選擇下一項商品。",merchantItemButtons()));
-    if (text === "商採清單") {
-      const items=state.merchantQuickOrder.items;
-      if(!items.length) return reply(event.replyToken,choiceCard("選擇採購商品", "採購清單目前沒有商品。",merchantItemButtons()));
-      return reply(event.replyToken,choiceCard("仙加味｜商家採購清單", items.map((v,i)=>(i+1)+". "+v.name+" × "+v.qty+" "+v.unit).join("\\n")+"\\n\\n送出後由專人確認合作價格、供貨及配送；尚未成立訂單。",[{label:"確認送出",text:"商採確認送出"},{label:"繼續加購",text:"商採選商品"},{label:"取消",text:"取消商採快捷"}], false));
-    }
-    if (text === "商採確認送出") {
-      const items=state.merchantQuickOrder.items;
-      if(!items.length) return reply(event.replyToken,choiceCard("選擇採購商品", "採購清單尚無商品。",merchantItemButtons()));
-      const summary="【已核准商家採購詢價】\\nLINE userId："+event.source.userId+"\\n"+items.map(v=>v.name+" × "+v.qty+" "+v.unit).join("\\n");
-      const sent=await withLineLoadingIndicator(event, () =>
-        ownerAlert.pushOwnerAlert(event,summary).catch(e=>{console.error("[XJW_APPROVED_MERCHANT_ALERT] notification failed (details withheld)");return false;}));
-      if(sent) delete state.merchantQuickOrder;
-      return reply(event.replyToken,textMsg(sent?"採購清單已送出，仙加味將確認合作價格、庫存與配送。尚未成立正式訂單。":"採購清單已保留，但通知尚未成功，請稍後重試或聯絡人工客服。",sent?mainQuick():[{label:"再次送出",text:"商採確認送出"},{label:"人工客服",text:"我要人工客服"}]));
+    if (text === "商採清單" || quickConfirm) {
+      const draft = state.merchantQuickOrder;
+      const { items } = draft;
+      if (!items.length) return reply(event.replyToken, choiceCard("選擇採購商品", "採購清單目前沒有商品。", merchantItemButtons()));
+      const lines = items.map((item, index) => (index + 1) + ". " + item.name + " × " + item.qty + " " + item.unit);
+      if (!quickConfirm?.[1] || quickConfirm[1] !== draft.reviewId) {
+        draft.reviewId ||= require("node:crypto").randomUUID();
+        return reply(event.replyToken, choiceCard("仙加味｜商家採購清單",
+          [quickConfirm ? "請核對這份最新清單，再確認送出。" : "請確認以下商品及數量。", ...lines, "", "送出僅代表詢價，尚未成立正式訂單。"].join("\n"),
+          [{ label: "確認送出", text: "商採確認送出｜" + draft.reviewId }, { label: "繼續加購", text: "商採選商品" }, { label: "取消", text: "取消商採快捷" }], false));
+      }
+
+      const summary = ["【已核准商家採購詢價】", "LINE userId：" + event.source.userId, ...lines].join("\n");
+      draft.sending = true;
+      let sent;
+      try {
+        sent = await withLineLoadingIndicator(event, () => ownerAlert.pushOwnerAlert(event, summary));
+      } catch {
+        console.error("[XJW_APPROVED_MERCHANT_ALERT] notification failed (details withheld)");
+      } finally {
+        draft.sending = false;
+      }
+      if (sent && state.merchantQuickOrder === draft) delete state.merchantQuickOrder;
+      return reply(event.replyToken, sent
+        ? textMsg("採購清單已送出。仙加味將確認合作價格、庫存與配送；尚未成立正式訂單。", mainQuick())
+        : choiceCard("採購詢價待確認", "清單已保留。通知尚未確認送達，可請人工客服查詢。", [
+          { label: "人工客服", text: "我要人工客服" }, { label: "查看採購清單", text: "商採清單" },
+        ]));
     }
   }
   // 全域導覽指令不得被進行中的商家表單誤記為聯絡資料、商品或合作需求。
