@@ -132,3 +132,44 @@ test("checkout resumes at the current field and never retries an uncertain trial
   assert.equal(navigation(held, "返回主選單").type, "uncertain-hold");
   assert.equal(navigation(held, "繼續填寫").type, "uncertain-hold");
 });
+
+test("merchant quick quotation needs the latest reviewed list and suppresses double taps", async () => {
+  let pushes = 0, settle;
+  const fixtureId = "test-merchant";
+  const quickOrder = vm.runInNewContext(helpers + "\n(async function(event,state,text){" +
+    slice("  const approvedMerchantIds =", "  // 全域導覽指令") + "\n})", {
+    ...context, process: { env: { XJW_APPROVED_MERCHANT_LINE_IDS: fixtureId } },
+    DATA: { products: [{ id: "p", name: "測試商品", unit: "罐" }] },
+    require, orderUnit: p => p.unit, withLineLoadingIndicator: (_event, run) => run(),
+    ownerAlert: { pushOwnerAlert: () => { pushes++; return new Promise(resolve => { settle = resolve; }); } },
+  });
+  const state = {};
+  const event = { replyToken: "offline", source: { userId: fixtureId } };
+  const run = text => quickOrder(event, state, text);
+  assert.equal((await quickOrder({ source: { userId: "other" } }, {}, "商家採購")), undefined);
+  assert.deepEqual(actions(await run("商家採購")), ["商採商品｜p", "商採清單", "取消商採快捷"]);
+  await run("商採商品｜p");
+  await run("商採數量｜1");
+  const oldConfirm = actions(await run("商採清單"))[0];
+  assert.equal(actions(await run("商採確認送出"))[0], oldConfirm);
+  assert.equal(pushes, 0);
+  await run("商採商品｜p");
+  await run("商採數量｜5");
+  const latest = actions(await run(oldConfirm))[0];
+  assert.notEqual(latest, oldConfirm);
+  assert.equal(pushes, 0);
+  const pending = run(latest);
+  assert.equal(pushes, 1);
+  for (const input of [latest, "取消商採快捷", "商家採購"]) {
+    assert.match((await run(input)).text, /正在確認中/);
+  }
+  assert.equal(pushes, 1);
+  settle(false);
+  assert.deepEqual(actions(await pending), ["我要人工客服", "商採清單"]);
+  assert.equal(state.merchantQuickOrder.items[0].qty, 6);
+  const retry = run(actions(await run("商採清單"))[0]);
+  settle(true);
+  assert.match((await retry).text, /尚未成立正式訂單/);
+  assert.match((await run(latest)).text, /已結束/);
+  assert.equal(pushes, 2);
+});
