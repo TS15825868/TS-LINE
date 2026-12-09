@@ -345,6 +345,66 @@ function flexCard(title, description, buttons = []) {
   };
 }
 
+// Essential actions belong in the message, not only in transient quick replies.
+function choiceCard(title, description, buttons, fallbackCommands = true) {
+  const card = flexCard(title, description);
+  card.contents.footer = {
+    type: "box", layout: "vertical", spacing: "xs",
+    contents: buttons.map(button => ({
+      type: "button", height: "sm", style: "secondary", action: buttonAction(button),
+    })),
+  };
+  const commands = buttons.filter(button => !button.uri).map(button => button.text || button.label);
+  const fallback = fallbackCommands && commands.length
+    ? title + "。若按鈕未顯示，可直接輸入：" + commands.join("、") + "。"
+    : title + "。若看不到完整內容，請輸入「人工客服」。";
+  card.altText = fallback.length <= 400 ? fallback : title + "。若看不到按鈕，請輸入「人工客服」。";
+  return card;
+}
+
+const checkoutPaymentButtons = ["現金付款", "匯款", "貨到付款", "取消"].map(label => ({ label, text: label }));
+const checkoutShippingButtons = ["宅配", "7-11賣貨便", "雙北親送", "取消"].map(label => ({ label, text: label }));
+const cooperationCancel = { label: "取消", text: "取消合作洽談" };
+const cooperationCategories = [
+  { label: "批發／採購", text: "合作類型｜批發採購" },
+  { label: "經銷合作", text: "合作類型｜經銷" },
+  { label: "零售通路／寄賣", text: "合作類型｜通路寄賣" },
+  { label: "產品開發", text: "合作類型｜產品開發" },
+  { label: "鹿角原料合作", text: "合作類型｜鹿角原料" },
+  { label: "品牌／異業", text: "合作類型｜品牌異業" },
+  { label: "其他合作", text: "合作類型｜其他合作" },
+  cooperationCancel,
+];
+const cooperationDetails = [
+  { label: "了解商品", text: "合作需求｜了解商品" },
+  { label: "索取報價", text: "合作需求｜索取報價" },
+  { label: "批量採購", text: "合作需求｜批量採購" },
+  { label: "寄賣／通路", text: "合作需求｜寄賣通路" },
+  { label: "品牌合作", text: "合作需求｜品牌合作" },
+  { label: "其他／自行輸入", text: "合作需求｜其他" },
+  cooperationCancel,
+];
+function cooperationCategoryCard() {
+  return choiceCard("仙加味｜商家合作洽談", "請點選一個合作類型。", cooperationCategories);
+}
+function cooperationDetailsCard() {
+  return choiceCard("選擇合作需求", "請點選主要需求，也可以直接輸入商品與預估數量。", cooperationDetails);
+}
+function cooperationConfirmCard(inquiry, durable) {
+  const id = inquiry.receiptPayload?.id;
+  const buttons = [
+    ...(!durable || id ? [{ label: "確認送出", text: durable ? "確認送出合作洽談｜" + id : "確認送出合作洽談" }] : []),
+    { label: "重新填寫", text: "商家合作" }, cooperationCancel,
+  ];
+  return choiceCard("確認合作洽談內容",
+    `類型：${inquiry.data.category}
+商家與聯絡方式：${inquiry.data.business}
+合作需求：${inquiry.data.details}
+
+確認後會通知仙加味負責人接續洽談，尚不代表合作成立。`,
+    buttons, false);
+}
+
 function fallbackReplyText(messages) {
   const list = Array.isArray(messages) ? messages : [messages];
   for (const message of list) {
@@ -1363,26 +1423,16 @@ async function continueCheckout(event, state, text) {
       ));
     }
     checkout.step = "payment";
-    return reply(event.replyToken, textMsg("請選擇付款方式。", [
-      { label: "現金付款", text: "現金付款" },
-      { label: "匯款", text: "匯款" },
-      { label: "貨到付款", text: "貨到付款" },
-      { label: "取消", text: "取消" },
-    ]));
+    return reply(event.replyToken, choiceCard("第三步｜付款方式", "請點選付款偏好。", checkoutPaymentButtons));
   }
 
   if (checkout.step === "payment") {
     if (!/現金|匯款|貨到付款/.test(text)) {
-      return reply(event.replyToken, textMsg("請選擇現金付款、匯款或貨到付款。"));
+      return reply(event.replyToken, choiceCard("第三步｜付款方式", "請從下方選擇付款方式。", checkoutPaymentButtons));
     }
     checkout.payment = /貨到付款/.test(text) ? "貨到付款" : /匯款/.test(text) ? "匯款" : "現金付款";
     checkout.step = "shipping";
-    return reply(event.replyToken, textMsg("請選擇配送方式。", [
-      { label: "宅配", text: "宅配" },
-      { label: "7-11賣貨便", text: "7-11賣貨便" },
-      { label: "雙北親送", text: "雙北親送" },
-      { label: "取消", text: "取消" },
-    ]));
+    return reply(event.replyToken, choiceCard("第四步｜配送方式", "請點選配送偏好。", checkoutShippingButtons));
   }
 
   if (checkout.step === "shipping") {
@@ -1390,7 +1440,7 @@ async function continueCheckout(event, state, text) {
       return reply(event.replyToken, textMsg(PICKUP_INQUIRY_REPLY));
     }
     if (!/宅配|7-11|賣貨便|雙北|親送/.test(text)) {
-      return reply(event.replyToken, textMsg("請選擇宅配、7-11賣貨便或雙北親送。"));
+      return reply(event.replyToken, choiceCard("第四步｜配送方式", "請從下方選擇配送方式。", checkoutShippingButtons));
     }
     checkout.shipping = /7-11|賣貨便/.test(text)
       ? "7-11賣貨便"
@@ -1647,34 +1697,35 @@ async function handleMessage(event) {
     const chosen = text.match(/^商採商品｜([a-zA-Z0-9_-]+)$/);
     if (chosen) {
       const p = merchantProducts().find(v => v.id === chosen[1]);
-      if (!p) return reply(event.replyToken,textMsg("此商品暫不提供快捷採購，請重新選擇。",merchantItemButtons()));
+      if (!p) return reply(event.replyToken,choiceCard("選擇採購商品", "此商品暫不提供快捷採購，請重新選擇。",merchantItemButtons()));
       state.merchantQuickOrder.selectedId = p.id;
-      return reply(event.replyToken,textMsg("請選擇「"+(p.displayName||p.name)+"」的採購數量：", [1,5,10,20,50].map(q=>({label:q+" "+orderUnit(p),text:"商採數量｜"+q})).concat([{label:"其他數量",text:"商採其他數量"},{label:"返回商品",text:"商採選商品"}])));
+      delete state.merchantQuickOrder.awaitingCustomQuantity;
+      return reply(event.replyToken,choiceCard("選擇採購數量", "請選擇「"+(p.displayName||p.name)+"」的採購數量：", [1,5,10,20,50].map(q=>({label:q+" "+orderUnit(p),text:"商採數量｜"+q})).concat([{label:"其他數量",text:"商採其他數量"},{label:"返回商品",text:"商採選商品"}])));
     }
-    if (text === "商採其他數量") { state.merchantQuickOrder.awaitingCustomQuantity = true; return reply(event.replyToken,textMsg("請直接輸入需要的數量，例如「80」。不用輸入其他文字，最多 9999。",[{label:"返回數量選單",text:"商採返回數量"},{label:"取消",text:"取消商採快捷"}])); }
-    if (text === "商採返回數量" && state.merchantQuickOrder.selectedId) { state.merchantQuickOrder.awaitingCustomQuantity = false; const p=merchantProducts().find(v=>v.id===state.merchantQuickOrder.selectedId); return reply(event.replyToken,textMsg("請選擇「"+(p?.displayName||p?.name||"商品")+"」的數量：",[1,5,10,20,50].map(q=>({label:q+" "+(p?.unit||"件"),text:"商採數量｜"+q})).concat([{label:"其他數量",text:"商採其他數量"},{label:"返回商品",text:"商採選商品"}]))); }
+    if (text === "商採其他數量") { state.merchantQuickOrder.awaitingCustomQuantity = true; return reply(event.replyToken,choiceCard("輸入採購數量", "請直接輸入需要的數量，例如「80」。不用輸入其他文字，最多 9999。",[{label:"返回數量選單",text:"商採返回數量"},{label:"取消",text:"取消商採快捷"}])); }
+    if (text === "商採返回數量" && state.merchantQuickOrder.selectedId) { state.merchantQuickOrder.awaitingCustomQuantity = false; const p=merchantProducts().find(v=>v.id===state.merchantQuickOrder.selectedId); return reply(event.replyToken,choiceCard("選擇採購數量", "請選擇「"+(p?.displayName||p?.name||"商品")+"」的數量：",[1,5,10,20,50].map(q=>({label:q+" "+(p?.unit||"件"),text:"商採數量｜"+q})).concat([{label:"其他數量",text:"商採其他數量"},{label:"返回商品",text:"商採選商品"}]))); }
     const customQty = state.merchantQuickOrder.awaitingCustomQuantity && /^[1-9][0-9]{0,3}$/.test(text) ? text : null;
-    if (state.merchantQuickOrder.awaitingCustomQuantity && !customQty && !text.startsWith("商採")) return reply(event.replyToken,textMsg("請直接輸入 1～9999 的數字，例如「80」。",[{label:"返回數量選單",text:"商採返回數量"},{label:"取消",text:"取消商採快捷"}]));
+    if (state.merchantQuickOrder.awaitingCustomQuantity && !customQty && !text.startsWith("商採")) return reply(event.replyToken,choiceCard("輸入採購數量", "請直接輸入 1～9999 的數字，例如「80」。",[{label:"返回數量選單",text:"商採返回數量"},{label:"取消",text:"取消商採快捷"}]));
     const quantity = customQty ? [customQty,customQty] : text.match(/^商採數量｜([1-9][0-9]{0,3})$/);
     if (quantity && state.merchantQuickOrder.selectedId) {
       const p = merchantProducts().find(v=>v.id===state.merchantQuickOrder.selectedId);
-      if (!p) return reply(event.replyToken,textMsg("商品資料已變動，請重新選擇。",merchantItemButtons()));
+      if (!p) return reply(event.replyToken,choiceCard("選擇採購商品", "商品資料已變動，請重新選擇。",merchantItemButtons()));
       const qty = Number(quantity[1]);
       const existing=state.merchantQuickOrder.items.find(v=>v.id===p.id);
       if(existing) existing.qty+=qty; else state.merchantQuickOrder.items.push({id:p.id,name:p.displayName||p.name,qty,unit:orderUnit(p)});
       delete state.merchantQuickOrder.selectedId;
       delete state.merchantQuickOrder.awaitingCustomQuantity;
-      return reply(event.replyToken,textMsg("已加入 "+p.name+" × "+qty+"。可繼續選商品或查看清單。",[{label:"繼續選商品",text:"商採選商品"},{label:"查看清單",text:"商採清單"},{label:"取消",text:"取消商採快捷"}]));
+      return reply(event.replyToken,choiceCard("已加入採購清單", "已加入 "+p.name+" × "+qty+"。可繼續選商品或查看清單。",[{label:"繼續選商品",text:"商採選商品"},{label:"查看清單",text:"商採清單"},{label:"取消",text:"取消商採快捷"}]));
     }
-    if (text === "商採選商品") return reply(event.replyToken,textMsg("請選擇下一項商品。",merchantItemButtons()));
+    if (text === "商採選商品") return reply(event.replyToken,choiceCard("選擇採購商品", "請選擇下一項商品。",merchantItemButtons()));
     if (text === "商採清單") {
       const items=state.merchantQuickOrder.items;
-      if(!items.length) return reply(event.replyToken,textMsg("採購清單目前沒有商品。",merchantItemButtons()));
-      return reply(event.replyToken,textMsg("仙加味｜商家採購清單\\n"+items.map((v,i)=>(i+1)+". "+v.name+" × "+v.qty+" "+v.unit).join("\\n")+"\\n\\n送出後由專人確認合作價格、供貨及配送；尚未成立訂單。",[{label:"確認送出",text:"商採確認送出"},{label:"繼續加購",text:"商採選商品"},{label:"取消",text:"取消商採快捷"}]));
+      if(!items.length) return reply(event.replyToken,choiceCard("選擇採購商品", "採購清單目前沒有商品。",merchantItemButtons()));
+      return reply(event.replyToken,choiceCard("仙加味｜商家採購清單", items.map((v,i)=>(i+1)+". "+v.name+" × "+v.qty+" "+v.unit).join("\\n")+"\\n\\n送出後由專人確認合作價格、供貨及配送；尚未成立訂單。",[{label:"確認送出",text:"商採確認送出"},{label:"繼續加購",text:"商採選商品"},{label:"取消",text:"取消商採快捷"}], false));
     }
     if (text === "商採確認送出") {
       const items=state.merchantQuickOrder.items;
-      if(!items.length) return reply(event.replyToken,textMsg("採購清單尚無商品。",merchantItemButtons()));
+      if(!items.length) return reply(event.replyToken,choiceCard("選擇採購商品", "採購清單尚無商品。",merchantItemButtons()));
       const summary="【已核准商家採購詢價】\\nLINE userId："+event.source.userId+"\\n"+items.map(v=>v.name+" × "+v.qty+" "+v.unit).join("\\n");
       const sent=await withLineLoadingIndicator(event, () =>
         ownerAlert.pushOwnerAlert(event,summary).catch(e=>{console.error("[XJW_APPROVED_MERCHANT_ALERT] notification failed (details withheld)");return false;}));
@@ -1687,8 +1738,10 @@ async function handleMessage(event) {
   const businessNavigation = /^(?:看產品|查看產品|看商品|產品|產品總覽|購物車|查看購物車|幫我推薦|搭配組合|直接下單|直接購買|我要下單|立即下單|開始下單|我要買|我要人工客服|人工客服|客服|主選單|返回主選單)$/;
   if (text === "繼續合作洽談" && state.businessInquiry) {
     const inquiry = state.businessInquiry;
-    const prompt = inquiry.step === "category" ? "請選擇合作類型，或輸入「商家合作」重新開始。" : inquiry.step === "business" ? "請提供商家／公司名稱、聯絡人與聯絡方式。" : inquiry.step === "details" ? "請說明合作商品、預估數量或合作需求。" : "請確認送出、重新填寫或取消合作洽談。";
-    return reply(event.replyToken, textMsg(prompt, inquiry.step === "confirm" ? [{label:"確認送出",text:inquiry.receiptPayload ? "確認送出合作洽談｜"+inquiry.receiptPayload.id : "確認送出合作洽談"},{label:"重新填寫",text:"商家合作"},{label:"取消",text:"取消合作洽談"}] : [{label:"取消",text:"取消合作洽談"}]));
+    if (inquiry.step === "category") return reply(event.replyToken, cooperationCategoryCard());
+    if (inquiry.step === "details") return reply(event.replyToken, cooperationDetailsCard());
+    if (inquiry.step === "confirm") return reply(event.replyToken, cooperationConfirmCard(inquiry, process.env.XJW_B2B_PERSIST_ENABLED === "true"));
+    return reply(event.replyToken, choiceCard("填寫商家資訊", "請輸入商家／公司名稱、聯絡人與聯絡方式。", [cooperationCancel]));
   }
   if (text === "繼續商家採購" && state.merchantOrderInquiry) {
     const merchant = state.merchantOrderInquiry;
@@ -1767,7 +1820,7 @@ async function handleMessage(event) {
         confirmCommand+="｜"+payload.id;
       }
       merchant.step = "confirm";
-      return reply(event.replyToken, textMsg(`請確認商家採購詢價資料：\n商家與聯絡方式：${merchant.data.contact}\n商品與預估數量：${merchant.data.items}\n交貨及其他需求：${merchant.data.delivery}\n\n送出僅代表詢價，不代表價格核定、訂單成立或保證供貨。`, [{label:"確認送出詢價",text:confirmCommand},{label:"重新填寫",text:"商家下單"},{label:"取消",text:"取消商家採購"}]));
+      return reply(event.replyToken, choiceCard("確認商家採購詢價", `\n商家與聯絡方式：${merchant.data.contact}\n商品與預估數量：${merchant.data.items}\n交貨及其他需求：${merchant.data.delivery}\n\n送出僅代表詢價，不代表價格核定、訂單成立或保證供貨。`, [{label:"確認送出詢價",text:confirmCommand},{label:"重新填寫",text:"商家下單"},{label:"取消",text:"取消商家採購"}], false));
     }
     if (merchant.step === "confirm") {
       if (durableInquiryEnabled) return reply(event.replyToken,textMsg(
@@ -1809,16 +1862,7 @@ async function handleMessage(event) {
     }
     delete state.merchantOrderInquiry;
     state.businessInquiry = { step: "category", data: {} };
-    return reply(event.replyToken, textMsg("仙加味｜商家合作洽談\n請先選擇合作類型：", [
-      { label: "批發／採購", text: "合作類型｜批發採購" },
-      { label: "經銷合作", text: "合作類型｜經銷" },
-      { label: "零售通路／寄賣", text: "合作類型｜通路寄賣" },
-      { label: "產品開發", text: "合作類型｜產品開發" },
-      { label: "鹿角原料合作", text: "合作類型｜鹿角原料" },
-      { label: "品牌／異業", text: "合作類型｜品牌異業" },
-      { label: "其他合作", text: "合作類型｜其他合作" },
-      { label: "取消", text: "取消合作洽談" },
-    ]));
+    return reply(event.replyToken, cooperationCategoryCard());
   }
   if (text === "取消合作洽談") {
     if (durableInquiryEnabled && !await require("./business-inquiry-intake").accessDraft("discard-draft", event.source.userId, inquiryOptions)) {
@@ -1835,37 +1879,28 @@ async function handleMessage(event) {
       inquiry.step = "business";
       return reply(event.replyToken, textMsg("請回覆「商家／公司名稱、聯絡人姓名、聯絡電話」；可一起提供所在地區。\n例如：○○商行／王先生／09xxxxxxxx／台北市。\n不方便提供電話，也可以寫「以 LINE 聯絡」。", [{label:"取消",text:"取消合作洽談"}]));
     }
+    if (inquiry.step === "category") return reply(event.replyToken, cooperationCategoryCard());
     if (inquiry.step === "business" && !text.startsWith("合作類型｜")) {
       if (text.length < 4) return reply(event.replyToken, textMsg("請提供商家名稱與聯絡方式，或輸入「取消合作洽談」。"));
       inquiry.data.business = text.slice(0, 240);
       inquiry.step = "details";
-      return reply(event.replyToken, textMsg("請選擇主要合作需求，也可以直接輸入商品與預估數量。", [
-        {label:"了解商品",text:"合作需求｜了解商品"},
-        {label:"索取報價",text:"合作需求｜索取報價"},
-        {label:"批量採購",text:"合作需求｜批量採購"},
-        {label:"寄賣／通路",text:"合作需求｜寄賣通路"},
-        {label:"品牌合作",text:"合作需求｜品牌合作"},
-        {label:"其他／自行輸入",text:"合作需求｜其他"},
-        {label:"取消",text:"取消合作洽談"},
-      ]));
+      return reply(event.replyToken, cooperationDetailsCard());
     }
     if (inquiry.step === "details") {
       const detailOption = text.match(/^合作需求｜(了解商品|索取報價|批量採購|寄賣通路|品牌合作|其他)$/);
       if (detailOption && detailOption[1] === "其他") return reply(event.replyToken, textMsg("請直接輸入希望合作的內容，例如商品、數量或合作方式。", [{label:"取消",text:"取消合作洽談"}]));
-      if (!detailOption && text.length < 3) return reply(event.replyToken, textMsg("請選擇合作需求或輸入至少三個字。"));
+      if (!detailOption && text.length < 3) return reply(event.replyToken, cooperationDetailsCard());
 
       inquiry.data.details = (detailOption ? detailOption[1] : text).slice(0, 400);
-      let confirmCommand = "確認送出合作洽談";
       if (durableInquiryEnabled) {
         const { prepareInquiry, accessDraft } = require("./business-inquiry-intake");
         const origin = require("./line-source-attribution").getRemembered(event.source.userId)?.sourceDetail;
         const payload = prepareInquiry(inquiry, origin);
         const saved = await accessDraft("save-draft", event.source.userId, inquiryOptions, { payload });
         if (saved?.id !== payload.id) return reply(event.replyToken, textMsg("合作草稿尚未保存，請再送出原合作需求，或洽人工客服。"));
-        confirmCommand += "｜" + payload.id;
       }
       inquiry.step = "confirm";
-      return reply(event.replyToken, textMsg(`請確認合作洽談內容：\n類型：${inquiry.data.category}\n商家與聯絡方式：${inquiry.data.business}\n合作需求：${inquiry.data.details}\n\n確認後會通知仙加味負責人接續洽談，尚不代表合作成立。`, [{label:"確認送出",text:confirmCommand},{label:"重新填寫",text:"商家合作"},{label:"取消",text:"取消合作洽談"}]));
+      return reply(event.replyToken, cooperationConfirmCard(inquiry, durableInquiryEnabled));
     }
     if (!durableInquiryEnabled && inquiry.step === "confirm" && text === "確認送出合作洽談") {
       // A failed or unconfirmed owner push must not discard the inquiry.
@@ -1898,13 +1933,7 @@ async function handleMessage(event) {
 
   // 合作表單確認階段不接受任意文字覆寫，亦不可誤觸發送出。
   if (state.businessInquiry?.step === "confirm" && !businessNavigation.test(text)) {
-    const confirmId = state.businessInquiry.receiptPayload?.id;
-    return reply(event.replyToken, textMsg("請選擇「確認送出」、「重新填寫」或「取消」；也可以先查看商品。", [
-      {label:"確認送出",text:durableInquiryEnabled && confirmId ? "確認送出合作洽談｜" + confirmId : "確認送出合作洽談"},
-      {label:"重新填寫",text:"商家合作"},
-      {label:"取消",text:"取消合作洽談"},
-      {label:"看產品",text:"看產品"},
-    ]));
+    return reply(event.replyToken, cooperationConfirmCard(state.businessInquiry, durableInquiryEnabled));
   }
 
   // 商品目錄更新不可阻擋 LINE 即時回覆；先使用上次核准的快照，背景同步新品。
@@ -2135,7 +2164,7 @@ async function handleMessage(event) {
     const qty = Number(quoteQtyMatch[2]);
     if (!product || !Number.isInteger(qty) || qty < 1 || qty > 99) return reply(event.replyToken, textMsg("請重新選擇商品及數量。", mainQuick()));
     const message = "已選擇：" + product.displayName + "｜" + productSpecText(product) + "\n數量：" + qty + (product.unit || "件") + "\n請點選人工客服確認最新售價、優惠及訂購方式。";
-    return reply(event.replyToken, textMsg(message, [{ label: "人工客服", text: "我要人工客服" }, { label: "重新選擇", text: "選擇數量｜" + product.id }, { label: "看產品", text: "看產品" }]));
+    return reply(event.replyToken, choiceCard("確認商品詢價", message, [{ label: "人工客服", text: "我要人工客服" }, { label: "重新選擇", text: "選擇數量｜" + product.id }, { label: "看產品", text: "看產品" }]));
   }
 
   // 一般客人固定數量之外，可自行輸入純數字；未核准報價的商品維持詢價。
@@ -2144,7 +2173,7 @@ async function handleMessage(event) {
     const p = getProduct(customQtyStart[1]);
     if (!p) return reply(event.replyToken,textMsg("找不到這項商品，請重新選擇。",mainQuick()));
     state.consumerCustomQuantityId = p.id;
-    return reply(event.replyToken,textMsg("請直接輸入數字（1～99），例如：12。單位："+orderUnit(p)+"；商品規格："+(p.spec||p.size||"依商品頁標示")+"。",[{label:"返回數量選單",text:"選擇數量｜"+p.id},{label:"取消",text:"取消自訂數量"}]));
+    return reply(event.replyToken,choiceCard("輸入商品數量", "請直接輸入數字（1～99），例如：12。單位："+orderUnit(p)+"；商品規格："+(p.spec||p.size||"依商品頁標示")+"。",[{label:"返回數量選單",text:"選擇數量｜"+p.id},{label:"取消",text:"取消自訂數量"}]));
   }
   if (text === "取消自訂數量") {
     delete state.consumerCustomQuantityId;
@@ -2160,8 +2189,11 @@ async function handleMessage(event) {
     // 經由原有驗證與金額計算邏輯處理，避免另造結帳路徑。
     text=action+"｜"+p.id+"｜"+qty;
   }
+  if (state.consumerCustomQuantityId && text === "選擇數量｜" + state.consumerCustomQuantityId) {
+    delete state.consumerCustomQuantityId;
+  }
   if (state.consumerCustomQuantityId && !/^(看產品|購物車|查看購買清單|商家合作|我要人工客服)$/.test(text)) {
-    return reply(event.replyToken,textMsg("請輸入 1～99 的數字，或點選返回數量選單。",[{label:"返回數量選單",text:"選擇數量｜"+state.consumerCustomQuantityId},{label:"取消",text:"取消自訂數量"}]));
+    return reply(event.replyToken,choiceCard("輸入商品數量", "請輸入 1～99 的數字，或點選返回數量選單。",[{label:"返回數量選單",text:"選擇數量｜"+state.consumerCustomQuantityId},{label:"取消",text:"取消自訂數量"}]));
   }
 
   const qtyMatch = text.match(/^選擇數量｜([^｜]+)$/);

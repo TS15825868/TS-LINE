@@ -1,0 +1,108 @@
+"use strict";
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const source = fs.readFileSync(require.resolve("./server"), "utf8");
+const slice = (from, to) => {
+  const a = source.indexOf(from), b = source.indexOf(to, a + from.length);
+  assert.ok(a >= 0 && b > a, from);
+  return source.slice(a, b);
+};
+const helpers = slice("function quick(items)", "function fallbackReplyText(");
+const actions = card => {
+  assert.equal(card.type, "flex");
+  assert.equal(card.quickReply, undefined);
+  assert.ok(card.altText.length <= 400);
+  return Array.from(card.contents.footer.contents, button => {
+    assert.equal(button.type, "button");
+    assert.equal(button.action.type, "message");
+    assert.ok(button.action.label.length <= 20);
+    return button.action.text;
+  });
+};
+const context = {
+  reply: (_token, message) => message,
+  mainQuick: () => [],
+  sanitizeUserText: text => text,
+  trialCheckoutHold: () => false,
+  orderSummary: () => ({ type: "fixture-summary" }),
+};
+test("retail checkout includes payment and delivery choices on initial and retry screens", async () => {
+  const checkout = vm.runInNewContext(helpers + slice("async function continueCheckout(", "// Only a one-to-one LINE chat") + "\ncontinueCheckout", context);
+  const draft = { checkout: { step: "phone" } };
+  const event = { replyToken: "fixture" };
+  const payment = ["現金付款", "匯款", "貨到付款", "取消"];
+  const delivery = ["宅配", "7-11賣貨便", "雙北親送", "取消"];
+  assert.deepEqual(actions(await checkout(event, draft, "0912345678")), payment);
+  assert.deepEqual(actions(await checkout(event, draft, "其他")), payment);
+  assert.deepEqual(actions(await checkout(event, draft, "匯款")), delivery);
+  assert.deepEqual(actions(await checkout(event, draft, "其他")), delivery);
+  assert.deepEqual(actions(await checkout(event, draft, "7-11賣貨便")), ["取消"]);
+  assert.equal(draft.checkout.step, "address");
+});
+test("cooperation reopens choices, preserves the signed confirmation and submits only explicitly", async () => {
+  const id = "B2B-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  let saved, forwarded = 0;
+  const mocked = {
+    ...context,
+    process: { env: { XJW_B2B_PERSIST_ENABLED: "true", XJW_B2B_INTAKE_SECRET: "fixture-secret" } },
+    require(name) {
+      if (name === "./line-source-attribution") return { getRemembered: () => null };
+      assert.equal(name, "./business-inquiry-intake");
+      return {
+        prepareInquiry(inquiry) {
+          return inquiry.receiptPayload = { id, category: inquiry.data.category, businessContact: inquiry.data.business, details: inquiry.data.details };
+        },
+        async accessDraft(op, actor, _options, args) {
+          assert.equal(actor, "fixture-only");
+          if (op === "save-draft") { saved = args.payload; return saved; }
+          if (op === "load-draft") return { payload: saved };
+          if (op === "discard-draft") { saved = null; return true; }
+          assert.fail(op);
+        },
+        async persistAndNotify() { forwarded++; return { ok: true }; },
+      };
+    },
+    withLineLoadingIndicator: (_event, f) => f(),
+  };
+  const business = vm.runInNewContext(helpers + "\n(async function(event,state,text){" + slice("  const businessNavigation =", "  // 商品目錄更新不可阻擋") + "\n})", mocked);
+  const state = {};
+  const event = { replyToken: "offline", source: { userId: "fixture-only" } };
+  const enter = text => business(event, state, text);
+  const opening = await enter("商家合作");
+  assert.equal(actions(opening).length, 8);
+  assert.ok(actions(opening).includes("合作類型｜其他合作"));
+  assert.match(opening.altText, /合作類型｜批發採購/);
+  assert.deepEqual(actions(await enter("繼續合作洽談")), actions(opening));
+  assert.deepEqual(actions(await enter("不在選單")), actions(opening));
+  await enter("合作類型｜批發採購");
+  const detailActions = actions(await enter("測試商家／以 LINE 聯絡"));
+  assert.equal(detailActions.length, 7);
+  assert.deepEqual(actions(await enter("繼續合作洽談")), detailActions);
+  const confirmed = await enter("合作需求｜索取報價");
+  const command = "確認送出合作洽談｜" + id;
+  assert.equal(actions(confirmed)[0], command);
+  assert.ok(!confirmed.altText.includes(id) && !confirmed.altText.includes("測試商家"));
+  assert.deepEqual(actions(await enter("繼續合作洽談")), actions(confirmed));
+  assert.deepEqual(actions(await enter("這尚未確認")), actions(confirmed));
+  assert.equal(forwarded, 0);
+  assert.match((await enter(command)).text, /已收到合作洽談/);
+  assert.equal(forwarded, 1);
+  assert.equal(state.businessInquiry, undefined);
+});
+test("return from custom consumer quantity works without modifying the cart", async () => {
+  const input = vm.runInNewContext(helpers + '\n(async function(event,state,text){' + slice("  // 一般客人固定數量", "  const addComboMatch") + '\n})', {
+    ...context,
+    getProduct: id => ({ id, name: "測試品", unit: "罐", spec: "30cc" }),
+    orderUnit: () => "罐",
+    qtyMenu: p => ({ type: "standard-quantity", id: p.id }),
+  });
+  const state = { cart: ["unchanged"] };
+  const event = { replyToken: "offline" };
+  assert.deepEqual(actions(await input(event, state, "自訂數量｜fixture")), ["選擇數量｜fixture", "取消自訂數量"]);
+  assert.equal(state.consumerCustomQuantityId, "fixture");
+  assert.equal((await input(event, state, "選擇數量｜fixture")).type, "standard-quantity");
+  assert.equal(state.consumerCustomQuantityId, undefined);
+  assert.deepEqual(state.cart, ["unchanged"]);
+});
