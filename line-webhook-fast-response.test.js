@@ -278,7 +278,7 @@ const partnerStop=source.indexOf('\n  }\n\n  // 合作表單確認階段',partne
 assert.ok(partnerStart>0&&partnerStop>partnerStart);
 const partnerBlock=source.slice(partnerStart,partnerStop);
 const partnerFactory=vm.runInNewContext(
- '(function({reply,textMsg,mainQuick,withLineLoadingIndicator,ownerAlert}){'+
+ '(function({reply,textMsg,choiceCard,mainQuick,withLineLoadingIndicator,ownerAlert}){'+
  'return async function confirmPartner(event,state,text){'+
  'const inquiry=state.businessInquiry;const durableInquiryEnabled=false;'+partnerBlock+
  'return null; };})',
@@ -358,7 +358,7 @@ const quoteBlock=source.slice(quoteStart,quoteStop);
 assert.match(quoteBlock,/checkout\.sending = true;\s+let sent;/);
 assert.match(quoteBlock,/finally\s*\{\s*checkout\.sending = false;/);
 const quoteHandler=vm.runInNewContext(
- '(function({reply,textMsg,mainQuick,withLineLoadingIndicator,ownerAlert}){'+
+ '(function({reply,textMsg,choiceCard,mainQuick,withLineLoadingIndicator,ownerAlert}){'+
  'return async function quote(event,state){'+
  'const checkout=state.checkout;'+
  'if(checkout.sending)return {busy:true};'+
@@ -369,6 +369,7 @@ const quoteHandler=vm.runInNewContext(
 const stubQuote={
  reply:async(_token,message)=>message,
  textMsg:(text,buttons=[])=>({text,buttons}),
+ choiceCard:(title,text,buttons)=>({title,text,buttons}),
  mainQuick:()=>[{label:'看產品',text:'看產品'}],
  withLineLoadingIndicator:(_event,run)=>run(),
  ownerAlert:{pushOwnerAlert:async()=>false}
@@ -631,7 +632,7 @@ const routeCheckout=vm.runInNewContext(
   assert.equal(fake.checkoutNavigationReply(cancelled,"常見問題").title,"常見問題");
   assert.match(fake.checkoutNavigationReply(cancelled,"開始結帳").text,/購買清單未變動/);
   assert.match(fake.checkoutNavigationReply(cancelled,"清空購物車").text,/購買清單未變動/);
-  assert.match(fake.checkoutNavigationReply(cancelled,"返回主選單").text,/填寫已保留/);
+  assert.match(fake.checkoutNavigationReply(cancelled,"返回主選單").title,/填寫已保留/);
   assert.equal(JSON.stringify(cancelled.checkout),openTrial,"導覽不能被當作姓名、電話或地址");
   assert.equal(fake.checkoutNavigationReply(cancelled,"離線測試姓名"),null);
   await fake.continueCheckout(testTrialEvent,cancelled,"離線測試");

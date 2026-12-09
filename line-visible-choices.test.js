@@ -77,6 +77,14 @@ test("cooperation reopens choices, preserves the signed confirmation and submits
   assert.deepEqual(actions(await enter("繼續合作洽談")), actions(opening));
   assert.deepEqual(actions(await enter("不在選單")), actions(opening));
   await enter("合作類型｜批發採購");
+  const beforeNav = JSON.stringify(state);
+  assert.equal(await enter("查看購買清單"), undefined);
+  assert.equal(await enter("常見問題"), undefined);
+  assert.equal(await enter("問答｜配送"), undefined);
+  assert.equal(await enter("申請試喝"), undefined);
+  assert.deepEqual(actions(await enter("返回主選單")), ["繼續合作洽談", "看產品", "取消合作洽談"]);
+  assert.deepEqual(actions(await enter("試喝配送｜shop")), ["繼續合作洽談", "取消合作洽談"]);
+  assert.equal(JSON.stringify(state), beforeNav);
   const detailActions = actions(await enter("測試商家／以 LINE 聯絡"));
   assert.equal(detailActions.length, 7);
   assert.deepEqual(actions(await enter("繼續合作洽談")), detailActions);
@@ -105,4 +113,22 @@ test("return from custom consumer quantity works without modifying the cart", as
   assert.equal((await input(event, state, "選擇數量｜fixture")).type, "standard-quantity");
   assert.equal(state.consumerCustomQuantityId, undefined);
   assert.deepEqual(state.cart, ["unchanged"]);
+});
+
+test("checkout resumes at the current field and never retries an uncertain trial", () => {
+  const navigation = vm.runInNewContext(helpers + slice("function checkoutNavigationReply(", "async function saveCRM(") + "\ncheckoutNavigationReply", {
+    ...context,
+    trialCheckoutHold: state => state.checkout?.crmUncertain ? state.checkout : null,
+    trialCheckoutHoldReply: () => ({ type: "uncertain-hold" }),
+    faqTopicReply: id => ({ type: "fixture-faq", id }),
+  });
+  const state = { checkout: { step: "payment", phone: "0900000000" }, cart: ["unchanged"] };
+  const snapshot = JSON.stringify(state);
+  assert.deepEqual(actions(navigation(state, "返回主選單")), ["繼續填寫", "取消", "我要人工客服"]);
+  assert.deepEqual(actions(navigation(state, "繼續填寫")), ["現金付款", "匯款", "貨到付款", "取消"]);
+  assert.equal(navigation(state, "FAQ｜配送").id, "配送");
+  assert.equal(JSON.stringify(state), snapshot);
+  const held = { checkout: { step: "confirm", crmUncertain: true, trial: true } };
+  assert.equal(navigation(held, "返回主選單").type, "uncertain-hold");
+  assert.equal(navigation(held, "繼續填寫").type, "uncertain-hold");
 });

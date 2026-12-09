@@ -1342,11 +1342,35 @@ function orderSummary(state) {
 
 // Read-only navigation is never a name, phone or address, even mid-checkout.
 function checkoutNavigationReply(state, text) {
+  if (text === "繼續填寫") {
+    const hold = trialCheckoutHold(state);
+    if (hold) return trialCheckoutHoldReply(hold);
+    const draft = state.checkout;
+    if (!draft) return null;
+    if (draft.sending) return textMsg("正在確認送出結果，請勿重複送出。");
+    const cancel = { label: "取消這次填寫", text: "取消" };
+    switch (draft.step) {
+      case "name": return flexCard("繼續填寫｜收件姓名", "請輸入收件人姓名。", [cancel]);
+      case "phone": return flexCard("繼續填寫｜收件電話", "請輸入手機或市內電話。", [cancel]);
+      case "payment": return flexCard("繼續填寫｜付款方式", "請選擇現金付款、匯款或貨到付款。", checkoutPaymentButtons);
+      case "shipping": return flexCard("繼續填寫｜配送方式", "請選擇宅配、7-11賣貨便或雙北親送。", checkoutShippingButtons);
+      case "address": return flexCard("繼續填寫｜地址或門市", /7-11/.test(draft.shipping) ? "請回覆 7-11 門市名稱或門市地址。" : "請回覆完整收件地址。", [cancel]);
+      case "confirm": return orderSummary(state);
+      default: return flexCard("目前的填寫已保留", "請聯絡人工客服協助核對。", [{ label: "人工客服", text: "我要人工客服" }, cancel]);
+    }
+  }
   if (/^(看產品|查看產品|看商品|產品|產品總覽)$/.test(text)) return productMenuReply();
   if (/^(購物車|查看購物車|購買清單|查看購買清單)$/.test(text)) return cartFlex(state);
   if (text === "幫我推薦") return recommendReply();
   if (text === "搭配組合") return comboMenuReply();
-  if (text === "常見問題") return faqReply();
+  if (/^(常見問題|FAQ|問題整理)$/.test(text)) return faqReply();
+  if (text.startsWith("FAQ｜")) return faqTopicReply(text.slice(4));
+  if (text.startsWith("問答｜")) return faqAnswerReply(text.slice(3));
+  if (/^(怎麼使用|使用方式|食用方式|產品怎麼用)$/.test(text)) return usageChooserReply();
+  if (text.startsWith("使用方式｜")) {
+    const product = getProduct(text.slice("使用方式｜".length));
+    return product ? usageReply(product) : usageChooserReply();
+  }
   if (/^(開始結帳|結帳|清空購物車|清空清單)$/.test(text)) {
     const hold = trialCheckoutHold(state);
     if (hold) return trialCheckoutHoldReply(hold);
@@ -1355,7 +1379,12 @@ function checkoutNavigationReply(state, text) {
     ]);
   }
   if (text === "主選單" || text === "返回主選單") {
-    return textMsg("目前的填寫已保留，尚未送出。可以繼續填寫，或輸入「取消」。", mainQuick());
+    const hold = trialCheckoutHold(state);
+    if (hold) return trialCheckoutHoldReply(hold);
+    if (state.checkout?.sending) return textMsg("正在確認送出結果，請勿重複送出。");
+    return flexCard("目前的填寫已保留", "這次填寫還沒送出。請選擇繼續或取消。", [
+      { label: "繼續填寫", text: "繼續填寫" }, { label: "取消這次填寫", text: "取消" }, { label: "人工客服", text: "我要人工客服" },
+    ]);
   }
   return null;
 }
@@ -1493,7 +1522,11 @@ async function continueCheckout(event, state, text) {
         checkout.sending = false;
       }
       if (sent) { state.cart=[]; state.checkout=null; }
-      return reply(event.replyToken,textMsg(sent?"選購需求已送出，仙加味將由專人確認報價、優惠、運費及交期；目前尚未成立正式訂單。":"需求暫未確認送達，購物車已保留。請稍後重試或聯絡人工客服。",sent?mainQuick():[{label:"重新送出",text:"確認送出"},{label:"人工客服",text:"我要人工客服"}]));
+      return reply(event.replyToken, sent
+        ? textMsg("選購需求已送出，仙加味將由專人確認報價、優惠、運費及交期；目前尚未成立正式訂單。", mainQuick())
+        : choiceCard("選購需求待確認", "需求暫未確認送達，購物車已保留。請稍後重試或聯絡人工客服。", [
+            { label: "重新送出", text: "確認送出" }, { label: "人工客服", text: "我要人工客服" },
+          ]));
     }
     // 訂單送出前依最新已核准售價重新核對其他商品，避免過期購物車價格流入 CRM。
     for (const item of items) {
@@ -1735,7 +1768,23 @@ async function handleMessage(event) {
   }
   // 全域導覽指令不得被進行中的商家表單誤記為聯絡資料、商品或合作需求。
   // 保留表單進度；使用者可稍後輸入「繼續合作洽談」或「繼續商家採購」。
-  const businessNavigation = /^(?:看產品|查看產品|看商品|產品|產品總覽|購物車|查看購物車|幫我推薦|搭配組合|直接下單|直接購買|我要下單|立即下單|開始下單|我要買|我要人工客服|人工客服|客服|主選單|返回主選單)$/;
+  const businessNavigation = /^(?:(?:FAQ｜|問答｜|使用方式｜).+|看產品|查看產品|看商品|產品|產品總覽|購物車|查看購物車|購買清單|查看購買清單|幫我推薦|搭配組合|怎麼使用|使用方式|食用方式|產品怎麼用|申請試喝|我要試喝|試喝|試喝組|龜鹿飲試喝|常見問題|FAQ|問題整理|直接下單|直接購買|我要下單|立即下單|開始下單|我要買|我要人工客服|人工客服|客服|主選單|返回主選單)$/;
+  if ((state.businessInquiry || state.merchantOrderInquiry) &&
+      /^(?:開始結帳|結帳|試喝配送｜.+)$/.test(text)) {
+    const merchant = Boolean(state.merchantOrderInquiry);
+    return reply(event.replyToken, choiceCard("目前有商家資料正在填寫", "請先完成或取消這次商家填寫，再切換試喝或一般選購。原填寫資料與購買清單都沒變動。", [
+      { label: "繼續商家填寫", text: merchant ? "繼續商家採購" : "繼續合作洽談" },
+      { label: "取消這次填寫", text: merchant ? "取消商家採購" : "取消合作洽談" },
+    ]));
+  }
+  if ((state.businessInquiry || state.merchantOrderInquiry) && /^(?:主選單|返回主選單)$/.test(text)) {
+    const merchant = Boolean(state.merchantOrderInquiry);
+    return reply(event.replyToken, choiceCard("商家填寫已保留", "這次填寫還沒送出。可返回查看商品，或繼續原本的填寫。", [
+      { label: "繼續填寫", text: merchant ? "繼續商家採購" : "繼續合作洽談" },
+      { label: "看產品", text: "看產品" },
+      { label: "取消這次填寫", text: merchant ? "取消商家採購" : "取消合作洽談" },
+    ]));
+  }
   if (text === "繼續合作洽談" && state.businessInquiry) {
     const inquiry = state.businessInquiry;
     if (inquiry.step === "category") return reply(event.replyToken, cooperationCategoryCard());
@@ -1746,7 +1795,19 @@ async function handleMessage(event) {
   if (text === "繼續商家採購" && state.merchantOrderInquiry) {
     const merchant = state.merchantOrderInquiry;
     const prompt = merchant.step === "contact" ? "請提供商家名稱、聯絡人及聯絡方式。" : merchant.step === "items" ? "請提供商品名稱、規格與數量。" : merchant.step === "delivery" ? "請提供交貨地區、交期與需求。" : "請確認送出詢價、重新填寫或取消。";
-    return reply(event.replyToken, textMsg(prompt, merchant.step === "confirm" ? [{label:"確認送出",text:process.env.XJW_B2B_PERSIST_ENABLED==="true" && merchant.receiptPayload ? "確認送出商家詢價｜"+merchant.receiptPayload.id : "確認送出商家詢價"},{label:"重新填寫",text:"商家下單"},{label:"取消",text:"取消商家採購"}] : [{label:"取消",text:"取消商家採購"}]));
+    const isConfirm = merchant.step === "confirm";
+    const durable = process.env.XJW_B2B_PERSIST_ENABLED === "true";
+    const id = merchant.receiptPayload?.id;
+    const buttons = [
+      ...(isConfirm && (!durable || id) ? [{ label: "確認送出詢價", text: durable ? "確認送出商家詢價｜" + id : "確認送出商家詢價" }] : []),
+      ...(isConfirm ? [{ label: "重新填寫", text: "商家下單" }] : []),
+      { label: "取消", text: "取消商家採購" },
+    ];
+    const body = isConfirm
+      ? (durable && !id ? "商家詢價草稿未能確認，請重新填寫。" :
+         ["商家與聯絡方式：" + merchant.data.contact, "商品與預估數量：" + merchant.data.items, "交貨及其他需求：" + merchant.data.delivery, "送出僅代表詢價，尚未成立訂單。"].join("\n"))
+      : prompt;
+    return reply(event.replyToken, choiceCard(isConfirm ? "確認商家採購詢價" : "繼續商家採購", body, buttons, !isConfirm));
   }
   // Confirmed merchant purchase quotations share the signed, actor-bound B2B D1 intake.
   // No order is created and no CRM/order status is modified.
