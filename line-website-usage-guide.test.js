@@ -6,7 +6,7 @@ const { websiteUsageReply } = require("./line-website-usage-guide");
 
 test("exact customer requests open the right official page", () => {
   const cases = {
-    "料理搭配":"recipes.html",
+    "料理搭配":"recipes.html", "看成分":"ingredients.html", "成分用途":"ingredients.html",
     "怎麼燉湯？":"recipes.html#xjw-recipes-part-2", "泡茶做法":"recipes.html#tea-timing",
     "電鍋怎麼用？":"recipes.html#steam-a-bowl", "使用指南":"guide.html"
   };
@@ -67,7 +67,7 @@ test("real message handler treats recipe shortcuts as read-only during any activ
   ];
   const entry = { normalizeProductEntry: v => v, normalizeBusinessEntry: v => v, isCheckoutWebsitePrefill: () => false };
   for (const fixture of cases) {
-    for (const input of ["怎麼泡茶？", "我從官網料理頁進來，想詢問產品料理與沖泡方式。"]) {
+    for (const input of ["怎麼泡茶？", "我從官網料理頁進來，想詢問產品料理與沖泡方式。", "看成分"]) {
       const state = structuredClone(fixture);
       const sent = [];
       const send = runInNewContext(helpers + handler + "\nhandleMessage", {
