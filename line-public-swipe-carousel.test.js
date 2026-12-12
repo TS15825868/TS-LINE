@@ -69,7 +69,7 @@ const bubbleStart = source.indexOf("function partnerProductBubble(product) {");
 const bubbleEnd = source.indexOf("\nfunction productCarousel(", bubbleStart);
 assert.ok(bubbleStart >= 0 && bubbleEnd > bubbleStart, "LINE 其他產品 bubble 函式不存在");
 const renderBubble = vmBubble.runInNewContext(
-  "(" + source.slice(bubbleStart, bubbleEnd).replace("function partnerProductBubble", "function") + ")",
+  source.match(/^const PARTNER_SOUP_BLOCK_.+$/gm).join("\n") + "\n(" + source.slice(bubbleStart, bubbleEnd).replace("function partnerProductBubble", "function") + ")",
   {
     absoluteUrl: asset => "https://ts15825868.github.io/xianjiawei/" + asset,
     partnerRetail: product => retail.products[product.id],
@@ -87,6 +87,9 @@ for (const product of publicPartner.products) {
   const price = retail.products[product.id];
   const bodyText = bubble.body?.contents?.map(x => x.text).join("\n") || "";
   assert.ok(bodyText.includes(price.label), product.id + " 顧客卡片價格錯誤");
+  const selectedSoupBlock = ["royalherb-erzhenbao-64","uboss-sizhenbao"].includes(product.id);
+  assert.equal(bodyText.includes("向生技公司採購成品"), selectedSoupBlock);
+  assert.equal(bodyText.includes("非仙加味自製"), selectedSoupBlock);
   assert.equal(bubble.footer?.contents?.length, 3, product.id + " 商品卡需有三個操作入口");
   assert.ok(!/成本|批發價/.test(bodyText), product.id + " 顧客端不得出現成本或批發價");
 }

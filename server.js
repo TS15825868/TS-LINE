@@ -101,6 +101,9 @@ function finishWebhookEvent(event, _success) {
 const DATA = loadData();
 const PARTNER_CAROUSEL_DATA = require("./line-partner-public-carousel.json");
 const PARTNER_CAROUSEL_VERSION = PARTNER_CAROUSEL_DATA.version;
+const PARTNER_SOUP_BLOCK_IDS = new Set(["royalherb-erzhenbao-64", "uboss-sizhenbao"]);
+const PARTNER_SOUP_BLOCK_SOURCE = "仙加味選品｜向生技公司採購成品，非仙加味自製，也和純龜鹿膠分開。";
+
 const publicCatalog = require("./line-public-catalog-runtime");
 const danshenMenu = require("./line-danshen-flavor-menu");
 
@@ -606,7 +609,7 @@ function partnerProductBubble(product) {
       flex: 0,
       contents: [
         { type: "text", text: product.name, weight: "bold", size: "xl", color: "#7B1E1E", wrap: true },
-        { type: "text", text: `規格：${product.specification}\n${retail ? retail.label : "售價請洽 LINE 客服確認"}`, size: "sm", color: "#555555", wrap: true },
+        { type: "text", text: `規格：${product.specification}\n${retail ? retail.label : "售價請洽 LINE 客服確認"}${PARTNER_SOUP_BLOCK_IDS.has(product.id) ? "\n" + PARTNER_SOUP_BLOCK_SOURCE : ""}`, size: "sm", color: "#555555", wrap: true },
       ],
     },
     footer: {
@@ -1036,6 +1039,7 @@ function usageChooserReply() {
             { label: "看產品", text: "看產品" },
             { label: "幫我推薦", text: "幫我推薦" },
             { label: "人工客服", text: "我要人工客服" },
+            { label: "認識成分", uri: absoluteUrl("ingredients.html") },
           ]
         ),
         ...DATA.products.map((product) => usageReply(product).contents),
@@ -1132,7 +1136,7 @@ const FAQ_TOPICS = [
   ["商品與規格", "FAQ｜商品與規格", "可查詢龜鹿膏、龜鹿飲30cc／180cc、鹿茸粉及其他正式商品規格。"],
   ["價格與優惠", "FAQ｜價格與優惠", "標準售價可在 LINE 查詢；優惠價請提供品項與數量，由客服確認。"],
   ["配送與付款", "FAQ｜配送與付款", "龜鹿飲接單後製作約5～7個工作天出貨；其他品項依現貨及配送方式確認。"],
-  ["其他品牌商品", "FAQ｜其他品牌商品", "其他廠牌保留原廠商品名稱，不代表仙加味自製或代理。"],
+  ["其他品牌商品", "FAQ｜其他品牌商品", "其他廠牌保留原廠商品名稱，不代表仙加味自製或代理。二珍寶、四珍寶另有各自的原廠配方；目前仙加味不自製龜鹿膠塊類。"],
 ];
 function faqTopicReply(topic) {
   const row = FAQ_TOPICS.find(x => x[0] === topic);
@@ -2214,15 +2218,18 @@ async function handleMessage(event) {
         ? '龜鹿活力飲（葡萄糖胺）' : partnerInquiry.name;
       const ingredients = Array.isArray(food.ingredients) && food.ingredients.length
         ? '\n原廠包裝所列原料：' + food.ingredients.join('、') + '。' : '';
+      const partnerSoupBlock = PARTNER_SOUP_BLOCK_IDS.has(partnerInquiry.id);
       return reply(event.replyToken, flexCard(name,
-        '這款為其他廠牌食品，可先查看原廠商品資訊。' +
+        (partnerSoupBlock ? PARTNER_SOUP_BLOCK_SOURCE : '這款為其他廠牌食品，可先查看原廠商品資訊。') +
         (food.size ? '\n包裝規格：' + food.size + '。' : '') +
         ingredients +
+        (partnerSoupBlock ? '\n所列葡萄糖胺、鯊魚軟骨素是不同原料，不等於鈣或膠原蛋白；詳細型態及各別含量請洽客服核對。' : '') +
         (partnerRetail(partnerInquiry)?.label ? '\n' + partnerRetail(partnerInquiry).label : '') +
         '\n售價、現貨批次、購買及配送請由人工客服確認。此處不提供療效或個人醫療判斷。',
         [
           ...(partnerInquiry.publicPage && food.websitePublic
             ? [{ label: '查看商品介紹', uri: absoluteUrl(partnerInquiry.publicPage) }] : []),
+          { label: '認識成分', uri: absoluteUrl('ingredients.html') },
           { label: '仙加味商品及購買諮詢', text: '我要人工客服' }
         ]
       ));
