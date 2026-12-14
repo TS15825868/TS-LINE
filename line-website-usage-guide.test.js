@@ -6,7 +6,9 @@ const { websiteUsageReply } = require("./line-website-usage-guide");
 
 test("exact customer requests open the right official page", () => {
   const cases = {
-    "料理搭配":"recipes.html", "看成分":"ingredients.html", "成分用途":"ingredients.html",
+    "料理搭配":"recipes.html", "看成分":"ingredients.html#ingredient-role-guide", "成分用途":"ingredients.html#ingredient-role-guide",
+    "查原料":"hanfang-baike.html#complete-ingredient-index", "葡萄糖胺是什麼？":"hanfang-baike.html#ingredient-glucosamine",
+    "鯊魚軟骨素":"hanfang-baike.html#ingredient-shark-cartilage",
     "怎麼燉湯？":"recipes.html#xjw-recipes-part-2", "泡茶做法":"recipes.html#tea-timing",
     "電鍋怎麼用？":"recipes.html#steam-a-bowl", "使用指南":"guide.html"
   };
@@ -31,7 +33,7 @@ test("official recipe inquiry answers first and opens the existing product choos
 });
 
 test("do not intercept product, buying, medical, or casual chat", () => {
-  for (const s of ["搭配組合","使用方式","我要人工客服","合作洽談","龜鹿膏怎麼用","查看購買清單","試喝","孕婦可以怎麼泡茶","突然喘不過氣，電鍋怎麼用","怎麼泡茶順便訂購","好的"]) {
+  for (const s of ["搭配組合","使用方式","我要人工客服","合作洽談","龜鹿膏怎麼用","查看購買清單","試喝","孕婦可以怎麼泡茶","突然喘不過氣，電鍋怎麼用","怎麼泡茶順便訂購","葡萄糖胺可以治療關節痛嗎","我要買鯊魚軟骨素","好的"]) {
     assert.equal(websiteUsageReply(s),null,s);
   }
 });
@@ -67,7 +69,7 @@ test("real message handler treats recipe shortcuts as read-only during any activ
   ];
   const entry = { normalizeProductEntry: v => v, normalizeBusinessEntry: v => v, isCheckoutWebsitePrefill: () => false };
   for (const fixture of cases) {
-    for (const input of ["怎麼泡茶？", "我從官網料理頁進來，想詢問產品料理與沖泡方式。", "看成分"]) {
+    for (const input of ["怎麼泡茶？", "我從官網料理頁進來，想詢問產品料理與沖泡方式。", "看成分", "葡萄糖胺是什麼", "鯊魚軟骨素"]) {
       const state = structuredClone(fixture);
       const sent = [];
       const send = runInNewContext(helpers + handler + "\nhandleMessage", {
@@ -95,5 +97,15 @@ test("real message handler treats recipe shortcuts as read-only during any activ
       assert.equal(body.quickReply.items[0].action.uri, websiteUsageReply(input, { inForm: true }).items[0].uri);
       assert.equal(body.quickReply.items[2].action.text, "我要人工客服");
     }
+  }
+});
+
+test("ingredient shortcuts cross-link the new website glossary and browser without making a health claim", () => {
+  const tips = websiteUsageReply("看成分");
+  assert.equal(tips.items[1].uri, "https://ts15825868.github.io/xianjiawei/hanfang-baike.html#complete-ingredient-index");
+  for (const text of ["葡萄糖胺是什麼", "鯊魚軟骨素是什麼"]) {
+    const result = websiteUsageReply(text);
+    assert.equal(result.items[1].uri, tips.items[0].uri);
+    assert.doesNotMatch(result.text, /改善關節|修復軟骨|補鈣|吸收鈣|補充膠原蛋白/);
   }
 });
