@@ -1,8 +1,13 @@
 "use strict";
 const assert=require("node:assert/strict");
 const {matchApprovedFaq}=require("./line-approved-faq-runtime");
-for(const [q,id,fragment] of [["龜鹿膏可以吃多久","gao-use","玻璃小彈珠"],["30cc喝多久","portion-drink-30","11次"],["180cc分兩次喝","portion-drink-180","儘速飲用完畢"],["180cc喝多久","portion-drink-180","可喝11天"],["鹿茸粉用量","portion-powder","每份3g、每罐25份"],["二珍寶吃幾次","portion-partner","64次"],["四珍寶怎麼泡","portion-partner","原廠外盒"],["第一次可以少量嗎","portion-general","少量"]]){const result=matchApprovedFaq(q);assert.equal(result?.id,id,q);assert.ok(result.text.includes(fragment),q);}
+for(const [q,id,fragment] of [["龜鹿膏可以吃多久","gao-use","玻璃小彈珠"],["30cc喝多久","portion-drink-30","11次"],["180cc分兩次喝","portion-drink-180","儘速飲用完畢"],["180cc喝多久","portion-drink-180","可喝11天"],["鹿茸粉用量","portion-powder","每份3g、每罐25份"],["二珍寶吃幾次","portion-partner","原廠64塊裝"],["四珍寶怎麼泡","portion-partner","原廠外盒"],["第一次可以少量嗎","portion-general","少量"]]){const result=matchApprovedFaq(q);assert.equal(result?.id,id,q);assert.ok(result.text.includes(fragment),q);}
 assert.equal(matchApprovedFaq("180cc隔夜怎麼喝"),null);assert.equal(matchApprovedFaq("龜鹿膏不舒服吃幾次"),null);assert.equal(matchApprovedFaq("龜鹿膏疾病吃幾次"),null);assert.equal(matchApprovedFaq("180cc多久出貨")?.id,"drink-shipping");
+for (const q of ["二珍寶吃幾次", "四珍寶怎麼泡"]) {
+  const {text} = matchApprovedFaq(q);
+  assert.match(text, /原廠外盒標示/);
+  assert.doesNotMatch(text, /64\s*[次天]|每天使用|每次使用/);
+}
 const comparison=matchApprovedFaq("30cc跟180cc差在哪？");
 assert.equal(comparison?.id,"drink-30-vs-180");
 assert.match(comparison.text,/30cc為小玻璃罐、裸罐無貼紙，每日 1–2 罐/);
