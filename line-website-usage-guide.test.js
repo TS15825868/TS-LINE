@@ -102,6 +102,8 @@ test("real message handler treats recipe shortcuts as read-only during any activ
 
 test("ingredient shortcuts cross-link the new website glossary and browser without making a health claim", () => {
   const tips = websiteUsageReply("看成分");
+  assert.match(websiteUsageReply("葡萄糖胺是什麼").text, /小分子/);
+  assert.match(websiteUsageReply("鯊魚軟骨素是什麼").text, /長鏈.*外盒/);
   assert.equal(tips.items[1].uri, "https://ts15825868.github.io/xianjiawei/hanfang-baike.html#complete-ingredient-index");
   for (const text of ["葡萄糖胺是什麼", "鯊魚軟骨素是什麼"]) {
     const result = websiteUsageReply(text);
