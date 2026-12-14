@@ -88,8 +88,8 @@ for (const product of publicPartner.products) {
   const bodyText = bubble.body?.contents?.map(x => x.text).join("\n") || "";
   assert.ok(bodyText.includes(price.label), product.id + " 顧客卡片價格錯誤");
   const selectedSoupBlock = ["royalherb-erzhenbao-64","uboss-sizhenbao"].includes(product.id);
-  assert.equal(bodyText.includes("向生技公司採購成品"), selectedSoupBlock);
-  assert.equal(bodyText.includes("非仙加味自製"), selectedSoupBlock);
+  assert.equal(bodyText.includes("仙加味精選的原廠膏湯塊。"), selectedSoupBlock);
+  assert.doesNotMatch(bodyText, /向生技公司採購成品|非仙加味自製|純龜鹿膠/);
   assert.equal(bubble.footer?.contents?.length, 3, product.id + " 商品卡需有三個操作入口");
   assert.ok(!/成本|批發價/.test(bodyText), product.id + " 顧客端不得出現成本或批發價");
 }
