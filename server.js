@@ -102,7 +102,7 @@ const DATA = loadData();
 const PARTNER_CAROUSEL_DATA = require("./line-partner-public-carousel.json");
 const PARTNER_CAROUSEL_VERSION = PARTNER_CAROUSEL_DATA.version;
 const PARTNER_SOUP_BLOCK_IDS = new Set(["royalherb-erzhenbao-64", "uboss-sizhenbao"]);
-const PARTNER_SOUP_BLOCK_SOURCE = "仙加味選品｜向生技公司採購成品，非仙加味自製，也和純龜鹿膠分開。";
+const PARTNER_SOUP_BLOCK_SOURCE = "仙加味精選的原廠膏湯塊。";
 
 const publicCatalog = require("./line-public-catalog-runtime");
 const danshenMenu = require("./line-danshen-flavor-menu");
@@ -2223,13 +2223,12 @@ async function handleMessage(event) {
         (partnerSoupBlock ? PARTNER_SOUP_BLOCK_SOURCE : '這款為其他廠牌食品，可先查看原廠商品資訊。') +
         (food.size ? '\n包裝規格：' + food.size + '。' : '') +
         ingredients +
-        (partnerSoupBlock ? '\n所列葡萄糖胺、鯊魚軟骨素是不同原料，不等於鈣或膠原蛋白；詳細型態及各別含量請洽客服核對。' : '') +
         (partnerRetail(partnerInquiry)?.label ? '\n' + partnerRetail(partnerInquiry).label : '') +
         '\n售價、現貨批次、購買及配送請由人工客服確認。此處不提供療效或個人醫療判斷。',
         [
           ...(partnerInquiry.publicPage && food.websitePublic
             ? [{ label: '查看商品介紹', uri: absoluteUrl(partnerInquiry.publicPage) }] : []),
-          { label: '認識成分', uri: absoluteUrl('ingredients.html') },
+          { label: '認識成分', uri: absoluteUrl(partnerSoupBlock ? 'ingredients.html#ingredient-role-guide' : 'ingredients.html') },
           { label: '仙加味商品及購買諮詢', text: '我要人工客服' }
         ]
       ));
