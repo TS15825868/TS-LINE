@@ -4,8 +4,17 @@ const ROOT = "https://ts15825868.github.io/xianjiawei/";
 const RECIPE_INQUIRY = "我從官網料理頁進來，想詢問產品料理與沖泡方式";
 const ROUTES = [
   [ /^(?:看成分|商品成分|產品成分|成分做什麼|認識成分|成分用途)$/u,
-    "想了解成分，可以先看原料是什麼、在配方或料理裡扮演什麼角色。想確認某一款實際含有哪些成分，請以該款包裝標示為準；原料名稱不能拿來推定產品效果。",
-    "認識商品成分", "ingredients.html" ],
+    "成分小辭典有原料名稱、風味和口感的白話介紹。想找單一成分，也可以用原料或商品名稱搜尋。",
+    "成分小辭典", "ingredients.html#ingredient-role-guide" ],
+  [ /^(?:原料百科|查原料|查成分|原料與飲食知識)$/u,
+    "輸入成分或商品名稱，就能看到原料介紹和對應的商品。",
+    "搜尋原料", "hanfang-baike.html#complete-ingredient-index" ],
+  [ /^(?:葡萄糖胺|葡萄糖胺是什麼|什麼是葡萄糖胺)$/u,
+    "葡萄糖胺是一種胺基糖，和軟骨的組成有關。可以點下面看成分介紹，以及哪些商品的外盒有列到。",
+    "認識葡萄糖胺", "hanfang-baike.html#ingredient-glucosamine" ],
+  [ /^(?:鯊魚軟骨素|鯊魚軟骨素是什麼|什麼是鯊魚軟骨素)$/u,
+    "鯊魚軟骨素是二珍寶和四珍寶外盒採用的成分名稱，在成分表上和葡萄糖胺分開列出。",
+    "認識鯊魚軟骨素", "hanfang-baike.html#ingredient-shark-cartilage" ],
   [ /^(?:料理搭配|家常食譜|料理食譜|我從官網料理頁進來，想詢問產品料理與沖泡方式)$/u,
     "想做料理或泡茶？食譜有排骨湯、雞湯和家煮茶；手上有商品，可先按品項查沖泡、取用和保存。",
     "看料理食譜", "recipes.html" ],
@@ -43,9 +52,13 @@ function websiteUsageReply(text, { inForm = false } = {}) {
   const route = ROUTES.find(([pattern]) => pattern.test(value));
   if (!route) return null;
   const [, message, label, path] = route;
-  const next = path === "guide.html"
-    ? { label: "看料理食譜", uri: ROOT + "recipes.html" }
-    : { label: "商品用法", uri: ROOT + "guide.html" };
+  const next = path === "ingredients.html#ingredient-role-guide"
+    ? { label: "搜尋原料", uri: ROOT + "hanfang-baike.html#complete-ingredient-index" }
+    : path.startsWith("hanfang-baike.html")
+      ? { label: "成分小辭典", uri: ROOT + "ingredients.html#ingredient-role-guide" }
+      : path === "guide.html"
+        ? { label: "看料理食譜", uri: ROOT + "recipes.html" }
+        : { label: "商品用法", uri: ROOT + "guide.html" };
   return { text: message, items: [{ label, uri: ROOT + path }, next, { label: "人工客服", text: "我要人工客服" }] };
 }
 module.exports = { websiteUsageReply };
