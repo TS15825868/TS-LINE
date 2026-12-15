@@ -22,6 +22,7 @@ on:
       - 'line-product-trial-separation.test.js'
       - 'line-real-product-carousel-runtime.test.js'
       - 'server.js'
+      - 'business-inquiry-webhook-roundtrip.test.cjs'
       - 'package.json'
       - 'package-lock.json'
       - 'line-entry-trial-guard.js'
@@ -48,6 +49,7 @@ on:
       - 'line-source-attribution.js'
       - 'line-source-attribution.test.js'
       - 'server.js'
+      - 'business-inquiry-webhook-roundtrip.test.cjs'
       - 'business-inquiry-intake.js'
       - 'business-inquiry-intake.test.js'
       - 'business-inquiry-access.test.js'
@@ -193,3 +195,11 @@ jobs:
       - name: Cross-check signed B2B intake against ERP current main
         working-directory: line
         run: node --test business-inquiry-intake.test.js
+
+      - name: Install locked LINE dependencies for the isolated webhook test
+        working-directory: line
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify LINE webhook to ERP search and retry in isolation
+        working-directory: line
+        shell: bash
+        run: env -i PATH="$PATH" HOME="$RUNNER_TEMP" NODE_ENV=test timeout 45 node --test business-inquiry-webhook-roundtrip.test.cjs
