@@ -10,7 +10,9 @@ test("exact customer requests open the right official page", () => {
     "查原料":"hanfang-baike.html#complete-ingredient-index", "葡萄糖胺是什麼？":"hanfang-baike.html#ingredient-glucosamine",
     "鯊魚軟骨素":"hanfang-baike.html#ingredient-shark-cartilage",
     "怎麼燉湯？":"recipes.html#xjw-recipes-part-2", "泡茶做法":"recipes.html#tea-timing",
-    "電鍋怎麼用？":"recipes.html#steam-a-bowl", "使用指南":"guide.html"
+    "電鍋怎麼用？":"recipes.html#steam-a-bowl", "使用指南":"guide.html",
+    "龜鹿膏可以一起煮嗎？":"recipes.html#recipe-paste-drink", "四珍寶何時下鍋":"recipes.html#stew-with-blocks",
+    "家庭份怎麼煮湯":"recipes.html#xjw-recipes-part-2"
   };
   for (const [input,page] of Object.entries(cases)) {
     const result=websiteUsageReply(input);
@@ -33,7 +35,7 @@ test("official recipe inquiry answers first and opens the existing product choos
 });
 
 test("do not intercept product, buying, medical, or casual chat", () => {
-  for (const s of ["搭配組合","使用方式","我要人工客服","合作洽談","龜鹿膏怎麼用","查看購買清單","試喝","孕婦可以怎麼泡茶","突然喘不過氣，電鍋怎麼用","怎麼泡茶順便訂購","葡萄糖胺可以治療關節痛嗎","我要買鯊魚軟骨素","好的"]) {
+  for (const s of ["搭配組合","使用方式","我要人工客服","合作洽談","龜鹿膏怎麼用","查看購買清單","試喝","孕婦可以怎麼泡茶","突然喘不過氣，電鍋怎麼用","怎麼泡茶順便訂購","龜鹿膏可以一起煮嗎順便訂購","孕婦可以加龜鹿膏煮湯嗎","葡萄糖胺可以治療關節痛嗎","我要買鯊魚軟骨素","好的"]) {
     assert.equal(websiteUsageReply(s),null,s);
   }
 });
@@ -69,7 +71,7 @@ test("real message handler treats recipe shortcuts as read-only during any activ
   ];
   const entry = { normalizeProductEntry: v => v, normalizeBusinessEntry: v => v, isCheckoutWebsitePrefill: () => false };
   for (const fixture of cases) {
-    for (const input of ["怎麼泡茶？", "我從官網料理頁進來，想詢問產品料理與沖泡方式。", "看成分", "葡萄糖胺是什麼", "鯊魚軟骨素"]) {
+    for (const input of ["怎麼泡茶？", "我從官網料理頁進來，想詢問產品料理與沖泡方式。", "看成分", "葡萄糖胺是什麼", "鯊魚軟骨素", "龜鹿膏可以一起煮嗎？", "二珍寶怎麼加湯"]) {
       const state = structuredClone(fixture);
       const sent = [];
       const send = runInNewContext(helpers + handler + "\nhandleMessage", {
@@ -110,4 +112,13 @@ test("ingredient shortcuts cross-link the new website glossary and browser witho
     assert.equal(result.items[1].uri, tips.items[0].uri);
     assert.doesNotMatch(result.text, /改善關節|修復軟骨|補鈣|吸收鈣|補充膠原蛋白/);
   }
+});
+
+test("stew answers keep both paste methods and distinguish the partner soup blocks", () => {
+  const paste = websiteUsageReply("龜鹿膏怎麼加湯").text;
+  assert.match(paste, /跟湯一起煮.*先盛一碗.*溫熱湯.*照自己的習慣.*依包裝.*不按人頭倍增/);
+  const blocks = websiteUsageReply("二珍寶和四珍寶要一起加嗎").text;
+  assert.match(blocks, /選一款.*滾後撇沫.*轉小火.*依包裝.*家庭鍋不把單碗用量按人頭乘/);
+  assert.doesNotMatch(blocks, /龜鹿膏|療效|改善/);
+  assert.match(websiteUsageReply("怎麼燉湯").text, /一人份與家庭份.*煮小鍋也要把肉煮熟/);
 });
