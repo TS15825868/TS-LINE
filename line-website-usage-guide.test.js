@@ -71,7 +71,7 @@ test("real message handler treats recipe shortcuts as read-only during any activ
   ];
   const entry = { normalizeProductEntry: v => v, normalizeBusinessEntry: v => v, isCheckoutWebsitePrefill: () => false };
   for (const fixture of cases) {
-    for (const input of ["怎麼泡茶？", "我從官網料理頁進來，想詢問產品料理與沖泡方式。", "看成分", "葡萄糖胺是什麼", "鯊魚軟骨素", "龜鹿膏可以一起煮嗎？", "二珍寶怎麼加湯"]) {
+    for (const input of ["怎麼泡茶？", "我從官網料理頁進來，想詢問產品料理與沖泡方式。", "看成分", "葡萄糖胺是什麼", "鯊魚軟骨素", "龜鹿膏可以一起煮嗎？", "二珍寶怎麼加湯", "請問，龜鹿膏可以直接跟雞湯一起煮嗎？"]) {
       const state = structuredClone(fixture);
       const sent = [];
       const send = runInNewContext(helpers + handler + "\nhandleMessage", {
@@ -121,4 +121,16 @@ test("stew answers keep both paste methods and distinguish the partner soup bloc
   assert.match(blocks, /選一款.*滾後撇沫.*轉小火.*依包裝.*家庭鍋不把單碗用量按人頭乘/);
   assert.doesNotMatch(blocks, /龜鹿膏|療效|改善/);
   assert.match(websiteUsageReply("怎麼燉湯").text, /一人份與家庭份.*煮小鍋也要把肉煮熟/);
+});
+
+test("natural cooking questions get the paste answer without catching unrelated intent", () => {
+  const expected = websiteUsageReply("龜鹿膏怎麼加湯");
+  for (const input of [
+    "請問，龜鹿膏可以直接跟雞湯一起煮嗎？", "龜鹿膏能跟雞腿湯一起煮嗎", "龜鹿膏可以加到排骨湯嗎",
+    "龜鹿膏可不可以跟湯一起煮", "雞腿湯能加龜鹿膏嗎？", "龜鹿膏怎麼加進雞湯", "龜鹿膏煮湯要最後加嗎",
+  ]) assert.deepEqual(websiteUsageReply(input), expected, input);
+  for (const input of [
+    "孕婦龜鹿膏能跟雞腿湯一起煮嗎", "龜鹿膏可以加到排骨湯嗎順便訂購",
+    "龜鹿膏可以直接跟雞湯一起煮嗎多少錢", "龜鹿膏怎麼用",
+  ]) assert.equal(websiteUsageReply(input), null, input);
 });
