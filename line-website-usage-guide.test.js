@@ -11,7 +11,7 @@ test("exact customer requests open the right official page", () => {
     "鯊魚軟骨素":"hanfang-baike.html#ingredient-shark-cartilage",
     "怎麼燉湯？":"recipes.html#xjw-recipes-part-2", "泡茶做法":"recipes.html#tea-timing",
     "電鍋怎麼用？":"recipes.html#steam-a-bowl", "使用指南":"guide.html",
-    "龜鹿膏可以一起煮嗎？":"recipes.html#recipe-paste-drink", "四珍寶何時下鍋":"recipes.html#stew-with-blocks",
+    "龜鹿膏可以一起煮嗎？":"recipes.html#recipe-paste-drink", "龜鹿膏可以直接一起煮嗎？":"recipes.html#recipe-paste-drink", "四珍寶何時下鍋":"recipes.html#stew-with-blocks",
     "家庭份怎麼煮湯":"recipes.html#xjw-recipes-part-2"
   };
   for (const [input,page] of Object.entries(cases)) {
