@@ -52,7 +52,18 @@ async function init(){
  async function type(who,text){const n=++seq;let e={type:'message',mode:'active',replyToken:'fixture-'+n,webhookEventId:'fixture-event-'+n,timestamp:Date.now(),deliveryContext:{isRedelivery:false},source:{type:'user',userId:who},message:{type:'text',id:String(n),text}};await send(e);return {e,m:await waitReply(e.replyToken)}}
  for (const [label,steps] of [['商家合作',['商家合作','合作類型｜批發採購','測試商家／以 LINE 聯絡','合作需求｜索取報價']],['批發詢價',['商家下單','測試商家／以 LINE 聯絡','測試商品 3 罐','待討論']]]){
   const who='U'+(label==='商家合作'?'1':'2').repeat(32);
-  let m;for(const step of steps)({m}=await type(who,step));
+  let m;
+  for(const [index,step] of steps.entries()){
+   ({m}=await type(who,step));
+   if(label==='商家合作'&&(index===0||index===2)){
+    assert.deepEqual(m.map(card=>card.contents.footer.contents.length),index===0?[3,3,2]:[3,3,1]);
+    assert.ok(m.every(card=>card.type==='flex'&&card.contents.body.backgroundColor==='#F7F4ED'));
+    const actions=m.flatMap(card=>card.contents.footer.contents.map(button=>button.action.text));
+    assert.ok(actions.includes(steps[index+1]));
+    assert.equal(actions.at(-1),'取消合作洽談');
+    assert.ok(actions.every(action=>m[0].altText.includes(action)));
+   }
+  }
   const act=m[0]?.contents?.footer?.contents?.[0]?.action?.text,id=act?.split('｜').at(-1);
   assert.match(id??'',/^B2B-/);
   const url=erpBase+'/api/business-inquiries?q='+encodeURIComponent(id);
