@@ -21,6 +21,20 @@ const actions = card => {
     return button.action.text;
   });
 };
+const pagedActions = (cards, expectedGroups) => {
+  assert.ok(Array.isArray(cards));
+  assert.deepEqual(Array.from(cards, c => c.contents.footer.contents.length), expectedGroups);
+  const all = Array.from(cards, (c, i) => {
+    assert.equal(c.contents.size, "kilo");
+    assert.equal(c.contents.body.backgroundColor, "#F7F4ED");
+    assert.ok(c.contents.body.contents[0].text.endsWith(`（${i + 1}/${cards.length}）`));
+    return actions(c);
+  }).flat();
+  assert.equal(new Set(all).size, all.length);
+  for (const command of all) assert.ok(cards[0].altText.includes(command), command);
+  assert.equal(all.at(-1), "取消合作洽談");
+  return all;
+};
 const context = {
   reply: (_token, message) => message,
   mainQuick: () => [],
@@ -71,11 +85,14 @@ test("cooperation reopens choices, preserves the signed confirmation and submits
   const event = { replyToken: "offline", source: { userId: "fixture-only" } };
   const enter = text => business(event, state, text);
   const opening = await enter("商家合作");
-  assert.equal(actions(opening).length, 8);
-  assert.ok(actions(opening).includes("合作類型｜其他合作"));
-  assert.match(opening.altText, /合作類型｜批發採購/);
-  assert.deepEqual(actions(await enter("繼續合作洽談")), actions(opening));
-  assert.deepEqual(actions(await enter("不在選單")), actions(opening));
+  const categoryActions = pagedActions(opening, [3, 3, 2]);
+  assert.deepEqual(categoryActions, [
+    "合作類型｜批發採購", "合作類型｜經銷", "合作類型｜通路寄賣",
+    "合作類型｜產品開發", "合作類型｜鹿角原料", "合作類型｜品牌異業",
+    "合作類型｜其他合作", "取消合作洽談",
+  ]);
+  assert.deepEqual(pagedActions(await enter("繼續合作洽談"), [3, 3, 2]), categoryActions);
+  assert.deepEqual(pagedActions(await enter("不在選單"), [3, 3, 2]), categoryActions);
   await enter("合作類型｜批發採購");
   const beforeNav = JSON.stringify(state);
   assert.equal(await enter("查看購買清單"), undefined);
@@ -85,9 +102,12 @@ test("cooperation reopens choices, preserves the signed confirmation and submits
   assert.deepEqual(actions(await enter("返回主選單")), ["繼續合作洽談", "看產品", "取消合作洽談"]);
   assert.deepEqual(actions(await enter("試喝配送｜shop")), ["繼續合作洽談", "取消合作洽談"]);
   assert.equal(JSON.stringify(state), beforeNav);
-  const detailActions = actions(await enter("測試商家／以 LINE 聯絡"));
-  assert.equal(detailActions.length, 7);
-  assert.deepEqual(actions(await enter("繼續合作洽談")), detailActions);
+  const detailActions = pagedActions(await enter("測試商家／以 LINE 聯絡"), [3, 3, 1]);
+  assert.deepEqual(detailActions, [
+    "合作需求｜了解商品", "合作需求｜索取報價", "合作需求｜批量採購",
+    "合作需求｜寄賣通路", "合作需求｜品牌合作", "合作需求｜其他", "取消合作洽談",
+  ]);
+  assert.deepEqual(pagedActions(await enter("繼續合作洽談"), [3, 3, 1]), detailActions);
   const confirmed = await enter("合作需求｜索取報價");
   const command = "確認送出合作洽談｜" + id;
   assert.equal(actions(confirmed)[0], command);
