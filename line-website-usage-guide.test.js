@@ -57,7 +57,7 @@ test("real message handler treats recipe shortcuts as read-only during any activ
     return source.slice(a, b);
   };
   const helpers = slice("function quick(items)", "function buttonAction(");
-  const handler = slice("async function handleMessage(event)", "function recordCustomerReplyTiming(");
+  const handler = slice("function isAfterSalesSupportRequest(", "function recordCustomerReplyTiming(");
   const cases = [
     { checkout: { step: "name", trial: true } },
     { checkout: { step: "name" } },
