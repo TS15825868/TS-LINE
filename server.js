@@ -1677,6 +1677,19 @@ function detectWebsiteIntent(text) {
   return "";
 }
 
+function isAfterSalesSupportRequest(text) {
+  return /^(?:(?:我)?(?:(?:想|要|想要|請幫我|請協助|需要)\s*)?(?:退貨|退款|退費|換貨|取消訂單|查訂單|查詢訂單|查出貨進度)|(?:我的)?訂單(?:進度|查詢|還沒收到))\s*[！!。？?]*$/.test(text);
+}
+
+async function acknowledgeHumanSupport(event, state, text) {
+  const now = Date.now();
+  void supportTopics.record(event.webhookEventId, text);
+  if (state.lastHumanWaitAt && now-state.lastHumanWaitAt<60*60*1000) return true;
+  if (customerReceipts.enabled() && !await customerReceipts.claim("human_wait", event.source.userId)) return true;
+  state.lastHumanWaitAt=now;
+  return reply(event.replyToken,textMsg("您好，已收到您的訊息，將由專人接續回覆。"));
+}
+
 async function handleMessage(event) {
   if (event.message.type !== "text") {
     // Photos and other media are often sent for a human to review. Do not spam
@@ -1721,6 +1734,8 @@ async function handleMessage(event) {
     }
     return reply(event.replyToken, flexCard("仙加味｜聯絡我們", "商品、訂單及配送請透過官方 LINE；批發及合作亦可聯絡業務。", [{label:"官方 LINE 客服",text:"官方客服留言"},{label:"聯絡業務",uri:"https://line.me/ti/p/gpgcEZ0HHE"},{label:"請業務聯絡我",text:"請業務聯絡我"},{label:"看產品",text:"看產品"}]));
   }
+  // Never consume an explicit after-sales request as the next field of an active form.
+  if (isAfterSalesSupportRequest(text)) return acknowledgeHumanSupport(event, state, text);
   // Exact recipe shortcuts are read-only even while a form is waiting for free text.
   // Match no mixed order/health requests; normal form and safety handling stay intact.
   if (state.checkout || state.businessInquiry || state.merchantOrderInquiry ||
@@ -2468,12 +2483,7 @@ async function handleMessage(event) {
     return reply(event.replyToken,textMsg("您好，請問有什麼需要協助的呢？"));
   }
   if (/[？?]$|請問|想詢問|有消息了嗎|訂單進度|何時到貨|幫忙確認/.test(text)) {
-    const now=Date.now();
-    void supportTopics.record(event.webhookEventId, text);
-    if (state.lastHumanWaitAt && now-state.lastHumanWaitAt<60*60*1000) return true;
-    if (customerReceipts.enabled() && !await customerReceipts.claim("human_wait", event.source.userId)) return true;
-    state.lastHumanWaitAt=now;
-    return reply(event.replyToken,textMsg("您好，已收到您的訊息，將由專人接續回覆。"));
+    return acknowledgeHumanSupport(event, state, text);
   }
   return true;
 }
