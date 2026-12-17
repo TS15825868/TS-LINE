@@ -387,11 +387,28 @@ const cooperationDetails = [
   { label: "其他／自行輸入", text: "合作需求｜其他" },
   cooperationCancel,
 ];
+// Follow the existing mobile menu convention: at most three persistent
+// actions per message. Keep every command in the first altText for the
+// plain-text fallback, which uses the first message from this reply.
+function cooperationChoiceCards(title, description, buttons) {
+  const firstAltText = choiceCard(title, description, buttons).altText;
+  const cards = [];
+  for (let start = 0; start < buttons.length; start += 3) {
+    const index = cards.length + 1;
+    const total = Math.ceil(buttons.length / 3);
+    const card = choiceCard(title + `（${index}/${total}）`, description, buttons.slice(start, start + 3));
+    card.contents.size = "kilo";
+    card.contents.body.backgroundColor = "#F7F4ED";
+    if (start === 0) card.altText = firstAltText;
+    cards.push(card);
+  }
+  return cards;
+}
 function cooperationCategoryCard() {
-  return choiceCard("仙加味｜商家合作洽談", "請點選一個合作類型。", cooperationCategories);
+  return cooperationChoiceCards("仙加味｜商家合作洽談", "請點選一個合作類型。", cooperationCategories);
 }
 function cooperationDetailsCard() {
-  return choiceCard("選擇合作需求", "請點選主要需求，也可以直接輸入商品與預估數量。", cooperationDetails);
+  return cooperationChoiceCards("選擇合作需求", "請點選主要需求，也可以直接輸入商品與預估數量。", cooperationDetails);
 }
 function cooperationConfirmCard(inquiry, durable) {
   const id = inquiry.receiptPayload?.id;
