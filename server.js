@@ -2480,7 +2480,11 @@ async function handleMessage(event) {
 
   // Only clear requests for help receive an acknowledgement; casual chat stays silent.
   if (/^(?:你好|您好|哈囉|嗨|hello|hi|在嗎|在不在|方便問一下嗎)[！!。？?\s]*$/i.test(text)) {
-    return reply(event.replyToken,textMsg("您好，請問有什麼需要協助的呢？"));
+    return reply(event.replyToken, choiceCard("您好，需要什麼幫忙？", "請點下方按鈕，也可以直接輸入您的問題。", [
+      { label: "看商品", text: "看產品" },
+      { label: "常見問題", text: "常見問題" },
+      { label: "找客服", text: "人工客服" },
+    ]));
   }
   if (/[？?]$|請問|想詢問|有消息了嗎|訂單進度|何時到貨|幫忙確認/.test(text)) {
     return acknowledgeHumanSupport(event, state, text);
