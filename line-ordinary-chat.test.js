@@ -44,3 +44,35 @@ assert.ok(explicitSupport > 0 && explicitSupport < message.indexOf("// Exact rec
   assert.deepEqual(state.checkout, { step:"address" });
   console.log("PASS explicit after-sales requests route to human, deduplicate and leave active form untouched");
 })().catch(error => { console.error(error); process.exitCode=1; });
+
+const greetingStart = message.indexOf("  // Only clear requests for help");
+assert.ok(greetingStart > message.indexOf("if (isAfterSalesSupportRequest(text))"));
+const help = runInNewContext(
+  source.slice(source.indexOf("function buttonAction("), source.indexOf("function mainQuick(")) +
+  source.slice(source.indexOf("function choiceCard("), source.indexOf("const checkoutPaymentButtons")) +
+  "\n(async function(event,state,text){" + message.slice(greetingStart) + ")",
+  {
+    flexCard: (title, description) => ({ type: "flex", contents: { title, description } }),
+    reply: (_token, response) => response,
+    acknowledgeHumanSupport: () => "human",
+  },
+);
+(async () => {
+  for (const input of ["你好", "在嗎？", "方便問一下嗎", "hello!"]) {
+    const state = Object.freeze({});
+    const card = await help({replyToken:"fixture"}, state, input);
+    assert.equal(card.type, "flex");
+    assert.equal(card.quickReply, undefined);
+    assert.equal(card.contents.footer.layout, "vertical");
+    assert.deepEqual(Array.from(card.contents.footer.contents, button =>
+      [button.type, button.action.type, button.action.label, button.action.text]), [
+      ["button", "message", "看商品", "看產品"],
+      ["button", "message", "常見問題", "常見問題"],
+      ["button", "message", "找客服", "人工客服"],
+    ]);
+    assert.match(card.altText, /看產品、常見問題、人工客服/);
+  }
+  assert.equal(await help({}, {}, "請問龜鹿膏吃了會怎樣？"), "human");
+  assert.equal(await help({}, {}, "謝謝"), true);
+  console.log("PASS help greetings show visible actions and text fallback only");
+})().catch(error => { console.error(error); process.exitCode = 1; });
