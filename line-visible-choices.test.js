@@ -193,3 +193,46 @@ test("merchant quick quotation needs the latest reviewed list and suppresses dou
   assert.match((await run(latest)).text, /已結束/);
   assert.equal(pushes, 2);
 });
+
+test("FAQ topics expose usage and return buttons without removing existing actions", () => {
+  const faq = vm.runInNewContext(helpers + slice("function mascotBubble(", "function mascotWelcomeReply()") +
+    slice("const APPROVED_FAQ =", "function detectProduct(") + "\n({ faqReply, faqTopicReply })", {
+    require: () => ({entries: []}),
+    MASCOT_PATHS: {faq: "fixture-faq.png"},
+    absoluteUrl: path => "https://ts15825868.github.io/xianjiawei/" + path,
+  });
+  const menu = faq.faqReply();
+  assert.deepEqual(actions(menu), ["FAQ｜商品與規格", "FAQ｜價格與優惠", "FAQ｜配送與付款", "FAQ｜其他品牌商品", "我要人工客服"]);
+  assert.equal(menu.contents.footer.contents[0].action.label, "商品規格與用法");
+  const old = {
+    "商品與規格": ["看產品", "使用方式", "丹參茶包系列"],
+    "價格與優惠": ["價格方案", "優惠"],
+    "配送與付款": ["配送付款"],
+    "其他品牌商品": ["其他廠牌"],
+  };
+  for (const [topic, commands] of Object.entries(old)) {
+    const card = faq.faqTopicReply(topic);
+    assert.deepEqual(actions(card), [...commands, "常見問題", "我要人工客服"]);
+    assert.match(card.altText, /輸入「常見問題」/);
+    assert.equal(card.contents.hero.aspectMode, "fit");
+    const description = card.contents.body.contents[1].text;
+    assert.ok(description.includes("\n\n"));
+    assert.ok(!description.includes("\\n"));
+  }
+  assert.deepEqual(actions(faq.faqTopicReply("無效分類")), actions(menu));
+});
+test("usage guide preserves its five product and content navigation choices", () => {
+  const url = path => "https://ts15825868.github.io/xianjiawei/" + path;
+  const guide = vm.runInNewContext(helpers + slice("function mascotBubble(", "function mascotWelcomeReply()") +
+    slice("function usageChooserReply()", "function healthQuestionIntakeReply()") + "\nusageChooserReply", {
+    DATA: {products: [{id:"fixture",displayName:"測試商品",usage:["使用方式"], ingredients:["成分"]}]},
+    MASCOT_PATHS: {welcome:"fixture.png"}, mascotPoseForTitle: () => "welcome",
+    absoluteUrl: url, orderNoticeForProduct: () => "測試",
+  });
+  const card = guide();
+  const opening = card.contents.contents[0];
+  assert.deepEqual(Array.from(opening.footer.contents, button => button.action.label), ["看產品","幫我推薦","人工客服","認識成分","看家常食譜"]);
+  assert.equal(opening.footer.contents[4].action.uri, url("recipes.html"));
+  assert.equal(opening.footer.contents[3].action.uri, url("ingredients.html"));
+  assert.equal(card.contents.contents[1].footer.contents[0].action.text, "選擇數量｜fixture");
+});
