@@ -11,7 +11,7 @@ test("exact customer requests open the right official page", () => {
     "鯊魚軟骨素":"hanfang-baike.html#ingredient-shark-cartilage",
     "怎麼燉湯？":"recipes.html#xjw-recipes-part-2", "泡茶做法":"recipes.html#tea-timing",
     "電鍋怎麼用？":"recipes.html#steam-a-bowl", "使用指南":"guide.html",
-    "龜鹿膏可以一起煮嗎？":"recipes.html#recipe-paste-drink", "龜鹿膏可以直接一起煮嗎？":"recipes.html#recipe-paste-drink", "四珍寶何時下鍋":"recipes.html#stew-with-blocks",
+    "龜鹿膏可以一起煮嗎？":"recipes.html#recipe-paste-drink", "龜鹿膏可以直接一起煮嗎？":"recipes.html#recipe-paste-drink", "四珍寶何時下鍋":"recipes.html#stew-with-blocks", "二珍寶、四珍寶膏湯塊怎麼加進湯？":"recipes.html#stew-with-blocks",
     "家庭份怎麼煮湯":"recipes.html#xjw-recipes-part-2"
   };
   for (const [input,page] of Object.entries(cases)) {
@@ -71,7 +71,7 @@ test("real message handler treats recipe shortcuts as read-only during any activ
   ];
   const entry = { normalizeProductEntry: v => v, normalizeBusinessEntry: v => v, isCheckoutWebsitePrefill: () => false };
   for (const fixture of cases) {
-    for (const input of ["怎麼泡茶？", "我從官網料理頁進來，想詢問產品料理與沖泡方式。", "看成分", "葡萄糖胺是什麼", "鯊魚軟骨素", "龜鹿膏可以一起煮嗎？", "二珍寶怎麼加湯", "請問，龜鹿膏可以直接跟雞湯一起煮嗎？"]) {
+    for (const input of ["怎麼泡茶？", "我從官網料理頁進來，想詢問產品料理與沖泡方式。", "看成分", "葡萄糖胺是什麼", "鯊魚軟骨素", "龜鹿膏可以一起煮嗎？", "二珍寶怎麼加湯", "二珍寶、四珍寶膏湯塊怎麼加進湯？", "四珍寶可以跟排骨湯一起煮嗎？", "請問，龜鹿膏可以直接跟雞湯一起煮嗎？"]) {
       const state = structuredClone(fixture);
       const sent = [];
       const send = runInNewContext(helpers + handler + "\nhandleMessage", {
@@ -132,5 +132,18 @@ test("natural cooking questions get the paste answer without catching unrelated 
   for (const input of [
     "孕婦龜鹿膏能跟雞腿湯一起煮嗎", "龜鹿膏可以加到排骨湯嗎順便訂購",
     "龜鹿膏可以直接跟雞湯一起煮嗎多少錢", "龜鹿膏怎麼用",
+  ]) assert.equal(websiteUsageReply(input), null, input);
+});
+
+test("partner soup block FAQ accepts official website wording and ordinary phrasing without intercepting unrelated intent", () => {
+  const expected = websiteUsageReply("二珍寶怎麼加湯");
+  for (const input of [
+    "二珍寶、四珍寶膏湯塊怎麼加進湯？", "二珍寶怎麼加進雞湯？",
+    "四珍寶可以跟排骨湯一起煮嗎？", "請問，四珍寶如何加進雞腿湯？",
+    "二珍寶和四珍寶可以跟雞湯一起煮嗎？",
+  ]) assert.deepEqual(websiteUsageReply(input), expected, input);
+  for (const input of [
+    "孕婦四珍寶可以跟排骨湯一起煮嗎？", "二珍寶怎麼加進雞湯順便訂購",
+    "四珍寶可以跟排骨湯一起煮嗎多少錢", "二珍寶和四珍寶可以治療關節痛嗎",
   ]) assert.equal(websiteUsageReply(input), null, input);
 });
