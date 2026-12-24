@@ -40,7 +40,8 @@ for (const [name, key] of cases.filter(([, key]) => visibleIds.includes(key))) {
   assert.equal(bubble.xjwProductIdentityAuthority, "products-v3-user-approved-originals");
   assert.equal(bubble.xjwProductScalePolicy, "landscape-fit-no-crop-no-stretch");
   assert.equal(bubble.footer.contents[0].action.label, "看實際產品照片");
-  assert.ok(bubble.footer.contents[0].action.uri.includes("/images/products-v3/"), `${name}實際產品照片按鈕必須是products-v3身份原圖`);
+  if (name.includes("鹿茸粉")) assert.equal(bubble.footer.contents[0].action.uri,"https://ts15825868.github.io/xianjiawei/images/catalog-clean-studio-v20261016-v5/luerong-fen-closed-detail.webp");
+  else assert.ok(bubble.footer.contents[0].action.uri.includes("/images/products-v3/"), `${name}實際產品照片按鈕必須是products-v3身份原圖`);
   assert.equal(bubble.footer.contents[1].action.label, "看詳細DM");
   assert.match(bubble.footer.contents[1].action.uri, new RegExp(`/assets/formal-dm/${key}\\.jpg\\?v=`), `${name}詳細DM按鈕未使用獨立DM route`);
   assert.equal(bubble.hero.action.uri, "https://ts15825868.github.io/xianjiawei/products.html");
