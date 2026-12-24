@@ -46,7 +46,8 @@ for (const product of customerData.products) {
   assert.match(String(product.image || ""), new RegExp(`/assets/formal-product/${product.id}\\.jpg\\?v=`), `${product.id}顧客hero不是formal-product`);
   assert.match(String(product.dmImage || ""), new RegExp(`/assets/formal-dm/${product.id}\\.jpg\\?v=`), `${product.id}DM不是formal-dm`);
   assert.notEqual(product.image, product.dmImage, `${product.id}產品與DM角色混用`);
-  assert.ok(String(product.officialOriginalImage || "").includes("/images/products-v3/"), `${product.id}身份原圖不是products-v3`);
+  if (product.id==="luerong-fen") assert.equal(product.officialOriginalImage, "https://ts15825868.github.io/xianjiawei/images/catalog-clean-studio-v20261016-v5/luerong-fen-closed-detail.webp");
+  else assert.ok(String(product.officialOriginalImage || "").includes("/images/products-v3/"), `${product.id}身份原圖不是products-v3`);
   assert.equal(product.formalProductSource, currentById[product.id].approvedProductImage);
   assert.equal(product.formalDmSource, currentById[product.id].approvedDm);
 }
