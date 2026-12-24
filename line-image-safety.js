@@ -49,7 +49,8 @@ function promotionFirstQuantityOptions(product) {
 }
 
 function formalLineProductImageUrl(id) {
-  return `${core.PUBLIC_BASE_URL}/assets/formal-product/${encodeURIComponent(id)}.jpg?v=${encodeURIComponent(FORMAL_MEDIA_VERSION)}`;
+  const productVersion = id === "luerong-fen" ? `${FORMAL_MEDIA_VERSION}-luerong-f507493d` : FORMAL_MEDIA_VERSION;
+  return `${core.PUBLIC_BASE_URL}/assets/formal-product/${encodeURIComponent(id)}.jpg?v=${encodeURIComponent(productVersion)}`;
 }
 function formalLineDmImageUrl(id) {
   return `${core.PUBLIC_BASE_URL}/assets/formal-dm/${encodeURIComponent(id)}.jpg?v=${encodeURIComponent(FORMAL_MEDIA_VERSION)}`;
