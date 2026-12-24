@@ -47,7 +47,7 @@ const PATTERNS = Object.freeze({
 });
 const PRODUCTS = Object.freeze(Object.fromEntries(Object.keys(PATTERNS).map((id) => [id, Object.freeze({
   patterns: PATTERNS[id],
-  image: `${PUBLIC_BASE_URL}/assets/formal-product/${id}.jpg?v=${encodeURIComponent(PRODUCT_IMAGE_VERSION)}`,
+  image: `${PUBLIC_BASE_URL}/assets/formal-product/${id}.jpg?v=${encodeURIComponent(id === "luerong-fen" ? `${PRODUCT_IMAGE_VERSION}-luerong-f507493d` : PRODUCT_IMAGE_VERSION)}`,
   source: currentById[id]?.approvedProductImage || "",
   original: photoAuthority.products?.[id] || "",
   dm: `${PUBLIC_BASE_URL}/assets/formal-dm/${id}.jpg?v=${encodeURIComponent(PRODUCT_IMAGE_VERSION)}`,
