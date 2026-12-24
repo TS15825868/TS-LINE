@@ -425,6 +425,21 @@ function cooperationConfirmCard(inquiry, durable) {
     buttons, false);
 }
 
+// Keep ingredient and recipe navigation in the chat history rather than
+// transient quick replies. The alt text retains the answer and typed fallback.
+function websiteUsageCard(result, inForm = false) {
+  const description = result.text + (inForm
+    ? "\n\n這則訊息未填入表單。要繼續原本的步驟，請依先前的提示填寫。"
+    : "");
+  const card = flexCard("仙加味｜料理與成分指南", description, result.items);
+  const primary = result.items[0]?.uri;
+  const commands = result.items.filter(item => !item.uri).map(item => item.text || item.label);
+  const fallback = description + "\n\n可輸入：" + commands.join("、") + "。";
+  const withLink = primary ? fallback + "\n" + primary : fallback;
+  card.altText = withLink.length <= 400 ? withLink : fallback;
+  return card;
+}
+
 function fallbackReplyText(messages) {
   const list = Array.isArray(messages) ? messages : [messages];
   for (const message of list) {
@@ -1743,10 +1758,7 @@ async function handleMessage(event) {
   if (state.checkout || state.businessInquiry || state.merchantOrderInquiry ||
       state.merchantQuickOrder || state.consumerCustomQuantityId) {
     const recipeDuringForm = websiteUsageReply(text, { inForm: true });
-    if (recipeDuringForm) return reply(event.replyToken, textMsg(
-      recipeDuringForm.text + "\n\n這則訊息未填入表單。要繼續原本的步驟，請依先前的提示填寫。",
-      recipeDuringForm.items,
-    ));
+    if (recipeDuringForm) return reply(event.replyToken, websiteUsageCard(recipeDuringForm, true));
   }
   // 合作資格由管理端核准的 LINE userId 白名單控制，未核准者不得進入快捷採購。
   // 以環境變數配置，不將商家身分或合作價公開寫入 GitHub。
@@ -2419,7 +2431,7 @@ async function handleMessage(event) {
   }
 
   const siteUsage = websiteUsageReply(text);
-  if (siteUsage) return reply(event.replyToken, textMsg(siteUsage.text, siteUsage.items));
+  if (siteUsage) return reply(event.replyToken, websiteUsageCard(siteUsage));
 
   const websiteIntent = detectWebsiteIntent(text);
   if (websiteIntent === "trial") return reply(event.replyToken, trialCampaignReply());
