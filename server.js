@@ -1727,6 +1727,12 @@ async function handleMessage(event) {
   // continue the conversation without repeating the full welcome/product menu.
   if (/^(?:謝謝|謝謝你|感謝|感謝你|多謝|不客氣|辛苦了|好的|好喔|好哦|收到|了解|嗯嗯|哈哈|哈哈哈|掰掰|再見|晚安|早安)[！!。．~～\s]*$/.test(text)) return true;
   const state = getState(event.source.userId);
+  // Selecting another menu abandons only the unfinished custom quantity.
+  // Never let a later bare number silently act on a product the user left.
+  if (state.consumerCustomQuantityId &&
+      /^(?:(?:FAQ｜|問答｜|使用方式｜|選擇數量｜).+|訂購與試喝|看產品|查看產品|看商品|產品|購物車|查看購物車|購買清單|查看購買清單|商家合作|幫我推薦|搭配組合|怎麼使用|使用方式|食用方式|產品怎麼用|常見問題|FAQ|問題整理|我要人工客服|人工客服|客服|官方客服留言)$/.test(text)) {
+    delete state.consumerCustomQuantityId;
+  }
   if (text === "訂購與試喝") return reply(event.replyToken, purchaseServiceReply(state));
   if (state.checkout && text === "商家合作") {
     const hold = trialCheckoutHold(state);
