@@ -23,6 +23,13 @@ assert.match(safety.formalLineDmImageUrl("guilu-drink-30"), /\/assets\/formal-dm
 assert.match(safety.formalLineTrialImageUrl(), /\/assets\/formal-trial\/trial\.jpg\?v=/);
 assert.notEqual(safety.formalLineProductImageUrl("guilu-drink-30"), safety.formalLineDmImageUrl("guilu-drink-30"));
 const current = JSON.parse(fs.readFileSync("assets/data/official-products.json","utf8"));
+const visual = require("./line-recording-ui-fix");
+const exactLuerong = "https://ts15825868.github.io/xianjiawei/images/catalog-clean-studio-v20261016-v5/luerong-fen-closed-detail.webp";
+assert.equal(safety.formalSourceUrl("product","luerong-fen"), exactLuerong);
+assert.match(safety.formalLineProductImageUrl("luerong-fen"), /-luerong-f507493d$/);
+assert.equal(visual.PRODUCTS["luerong-fen"].image,safety.formalLineProductImageUrl("luerong-fen"));
+assert.equal(visual.PRODUCTS["luerong-fen"].original, exactLuerong);
+assert.doesNotMatch(safety.formalLineDmImageUrl("luerong-fen"), /luerong-f507493d/);
 const approved30 = current.products.find(p=>p.id==="guilu-drink-30")?.approvedProductImage;
 const approved30Url = new URL(String(approved30 || ""));
 assert.equal(approved30Url.origin,"https://ts15825868.github.io","LINE商品圖應來自仙加味正式官網");

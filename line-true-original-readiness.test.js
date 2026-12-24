@@ -19,7 +19,8 @@ assert.ok(visibleIds.length > 0, "目前公開產品清單不得為空");
 assert.equal(identityEntries.length, visibleIds.length, "目前核准正式實物圖數量必須與最新公開產品清單一致");
 for (const [id, url] of identityEntries) {
   const value = String(url || "");
-  assert.ok(value.includes("/images/products-v3/"), `${id}身份原圖不得離開products-v3`);
+  if (id === "luerong-fen") assert.equal(value, "https://ts15825868.github.io/xianjiawei/images/catalog-clean-studio-v20261016-v5/luerong-fen-closed-detail.webp");
+  else assert.ok(value.includes("/images/products-v3/"), `${id}身份原圖不得離開products-v3`);
   assert.ok(!value.includes("/images/products-v2/"), `${id}不得回退products-v2`);
 }
 

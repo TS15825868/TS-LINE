@@ -22,7 +22,8 @@ assert.equal(Object.keys(photoAuthority?.products || {}).length, visibleIds.leng
 
 for (const [id, identityUrl] of Object.entries(photoAuthority.products || {})) {
   const value = String(identityUrl || "");
-  assert.ok(value.includes("/images/products-v3/"), `${id}產品身份參考不得離開products-v3`);
+  if (id === "luerong-fen") assert.equal(value, "https://ts15825868.github.io/xianjiawei/images/catalog-clean-studio-v20261016-v5/luerong-fen-closed-detail.webp", "鹿茸粉僅能使用已完整解碼的真實罐照");
+  else assert.ok(value.includes("/images/products-v3/"), `${id}產品身份參考不得離開products-v3`);
   assert.ok(!value.includes("/images/products-v2/"), `${id}產品身份參考不得回退products-v2`);
 }
 

@@ -127,7 +127,7 @@ assert.ok(String(authority.trialPosterAuthority?.currentDisplay || "").includes(
 assert.equal(authority.trialPosterAuthority?.doNotRegenerate, true);
 
 assert.equal(Object.keys(photoAuthority.products || {}).length, visibleIds.length);
-for (const url of Object.values(photoAuthority.products || {})) must(String(url).includes("/images/products-v3/"), "products-v3身份原圖權威錯誤");
+for (const [id, url] of Object.entries(photoAuthority.products || {})) must(id === "luerong-fen" ? url === "https://ts15825868.github.io/xianjiawei/images/catalog-clean-studio-v20261016-v5/luerong-fen-closed-detail.webp" : String(url).includes("/images/products-v3/"), "正式產品身份原圖權威錯誤");
 assert.equal(formal.approval_batch, "20260814-product-modal-media-v3");
 for (const [name,url] of Object.entries(formal.source_product_dm || {})) assert.ok(String(url).includes("/images/dm-final/"), `${name}正式DM來源必須是dm-final`);
 for (const route of ["formal-product/:id.jpg","formal-dm/:id.jpg","formal-trial/trial.jpg"]) must(safetySource.includes(route), `缺少LINE正式媒體route：${route}`);
