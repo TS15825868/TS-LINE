@@ -13,8 +13,16 @@ for(const id of ids){
  assert.equal(b.image,b.imageUrl);
  assert.equal(b.image,b.image_url);
  assert.equal(a.approvedProductImage,photo.approvedCustomerMainImages[id]);
- assert.ok(photo.products[id]?.includes("/images/products-v3/"),"identity originals must not change");
- assert.ok(b.image.includes("/catalog-owner-final-v20261017/"),"no stale image "+id);
+ if(id==="luerong-fen"){
+  const verified="https://ts15825868.github.io/xianjiawei/images/catalog-clean-studio-v20261016-v5/luerong-fen-closed-detail.webp";
+  assert.equal(b.image,verified);
+  assert.equal(b.officialOriginalImage,verified);
+  assert.equal(photo.products[id],verified);
+  assert.equal(photo.luerongPhotoCorrectionReceipt.replacementSha256,"f507493dab13b6936d9de47f789d201033bf984747e9683de58bc68f9067d634");
+ }else{
+  assert.ok(photo.products[id]?.includes("/images/products-v3/"),"identity originals must not change");
+  assert.ok(b.image.includes("/catalog-owner-final-v20261017/"),"no stale image "+id);
+ }
 }
 for(const p of partner.products.filter(x=>x.approvedImage)){
  const main=new URL(p.approvedImage);
