@@ -58,7 +58,7 @@ test("real message handler treats recipe shortcuts as read-only during any activ
     assert.ok(a >= 0 && b > a, start);
     return source.slice(a, b);
   };
-  const helpers = slice("function quick(items)", "function buttonAction(");
+  const helpers = slice("function quick(items)", "function fallbackReplyText(");
   const handler = slice("function isAfterSalesSupportRequest(", "function recordCustomerReplyTiming(");
   const cases = [
     { checkout: { step: "name", trial: true } },
@@ -94,10 +94,16 @@ test("real message handler treats recipe shortcuts as read-only during any activ
       assert.equal(sent.length, 1);
       assert.equal(sent[0][0], "offline");
       const body = sent[0][1];
-      assert.equal(body.type, "text");
-      assert.match(body.text, /這則訊息未填入表單/);
-      assert.equal(body.quickReply.items[0].action.uri, websiteUsageReply(input, { inForm: true }).items[0].uri);
-      assert.equal(body.quickReply.items[2].action.text, "我要人工客服");
+      assert.equal(body.type, "flex");
+      assert.equal(body.quickReply, undefined);
+      const description = body.contents.body.contents[1].text;
+      assert.match(description, /這則訊息未填入表單/);
+      assert.ok(body.altText.includes(description));
+      assert.ok(body.altText.length <= 400);
+      const actions = body.contents.footer.contents.map(button => button.action);
+      assert.equal(actions.length, 3);
+      assert.equal(actions[0].uri, websiteUsageReply(input, { inForm: true }).items[0].uri);
+      assert.equal(actions[2].text, "我要人工客服");
     }
   }
 });
@@ -146,4 +152,31 @@ test("partner soup block FAQ accepts official website wording and ordinary phras
     "孕婦四珍寶可以跟排骨湯一起煮嗎？", "二珍寶怎麼加進雞湯順便訂購",
     "四珍寶可以跟排骨湯一起煮嗎多少錢", "二珍寶和四珍寶可以治療關節痛嗎",
   ]) assert.equal(websiteUsageReply(input), null, input);
+});
+
+
+test("ordinary website FAQ route renders durable card actions and plain-text fallback", async () => {
+  const { runInNewContext } = require("node:vm");
+  const source = fs.readFileSync(require.resolve("./server"), "utf8");
+  const from = source.indexOf("function quick(items)");
+  const to = source.indexOf("function fallbackReplyText(");
+  const route = source.indexOf("const siteUsage = websiteUsageReply(text);");
+  const end = source.indexOf("const websiteIntent = detectWebsiteIntent(text);", route);
+  for (const input of ["看成分","查原料","葡萄糖胺","鯊魚軟骨素","料理搭配","龜鹿膏怎麼加湯","二珍寶怎麼加湯","怎麼燉湯","怎麼泡茶","電鍋怎麼用","使用指南","我從官網料理頁進來，想詢問產品料理與沖泡方式。"]) {
+    const body = runInNewContext(source.slice(from, to) + "\n(async function(event,text){" + source.slice(route,end) + "})", {
+      websiteUsageReply, reply: (_token, body) => body,
+    });
+    await assertCard(body, input);
+  }
+  async function assertCard(run, input) {
+    const card = await run({replyToken:"offline"},input);
+    const content = websiteUsageReply(input);
+    assert.equal(card.type,"flex");
+    assert.equal(card.quickReply,undefined);
+    assert.equal(card.contents.body.contents[1].text, content.text);
+    assert.ok(card.altText.includes(content.text));
+    assert.ok(card.altText.length <= 400);
+    const actions = Array.from(card.contents.footer.contents, b => ({...b.action}));
+    assert.deepEqual(actions, content.items.map(i=>i.uri?{type:"uri",label:i.label,uri:i.uri}:{type:"message",label:i.label,text:i.text}));
+  }
 });
