@@ -19,3 +19,38 @@ assert.deepEqual(expandCart([legacy, drink]).map(({productId,qty,subtotal}) => (
   [{productId:"guilu-drink-30",qty:11,subtotal:600}]);
 assert.match(displayCart([drink]), /600/);
 console.log("PASS retired combo held; active cart product pricing preserved");
+
+
+ // Run the actual state/navigation and quantity-dispatch slices. No webhook,
+ // order submission, database or customer state is touched by this fixture.
+ const source = require("node:fs").readFileSync(require.resolve("./server"), "utf8");
+ const begin = source.indexOf("  const state = getState(event.source.userId);", source.indexOf("async function handleMessage(event)"));
+ const end = source.indexOf('  if (text === "訂購與試喝")', begin);
+ const qtyBegin = source.indexOf("  const customQtyStart = text.match(");
+ const qtyEnd = source.indexOf("  const qtyMatch = text.match(", qtyBegin);
+ assert.ok(begin >= 0 && end > begin && qtyBegin > end && qtyEnd > qtyBegin);
+ const dispatch = new Function("getState","getProduct","event","text","orderUnit","reply","choiceCard","textMsg","mainQuick",
+   source.slice(begin,end) + source.slice(qtyBegin,qtyEnd) + "return text;");
+ function run(state, text, product={id:"fixture-old",price:100}){
+   return dispatch(()=>state,()=>product,{source:{userId:"fixture"},replyToken:"offline"},text,()=>"件",
+     (_token,body)=>body,()=>({prompt:true}),()=>({}),()=>[]);
+ }
+ for (const nav of ["看產品","查看產品","看商品","產品","購物車","查看購物車","購買清單","查看購買清單",
+   "訂購與試喝","商家合作","幫我推薦","搭配組合","怎麼使用","常見問題","FAQ｜配送","問答｜試喝",
+   "我要人工客服","官方客服留言","選擇數量｜fixture-new"]) {
+   const state={consumerCustomQuantityId:"fixture-old",cart:[{id:"existing",qty:1}]};
+   const originalCart=structuredClone(state.cart);
+   assert.equal(run(state,nav),nav);
+   assert.equal(state.consumerCustomQuantityId,undefined,nav);
+   assert.equal(run(state,"12"),"12",nav+" must not add stale product");
+   assert.deepEqual(state.cart,originalCart);
+ }
+ const state={consumerCustomQuantityId:"fixture-old",cart:[]};
+ assert.deepEqual(run(state,"不確定"),{prompt:true});
+ assert.equal(state.consumerCustomQuantityId,"fixture-old");
+ assert.equal(run(state,"12"),"加入購物車｜fixture-old｜12");
+ assert.equal(state.consumerCustomQuantityId,undefined);
+ const quote={consumerCustomQuantityId:"fixture-old",cart:[]};
+ assert.equal(run(quote,"12",{id:"fixture-old",quoteOnly:true}),"詢價數量｜fixture-old｜12");
+ assert.deepEqual(quote.cart,[]);
+ console.log("PASS explicit menu navigation clears only unfinished quantity; numeric input cannot add stale product");
