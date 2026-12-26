@@ -76,3 +76,48 @@ const help = runInNewContext(
   assert.equal(await help({}, {}, "謝謝"), true);
   console.log("PASS help greetings show visible actions and text fallback only");
 })().catch(error => { console.error(error); process.exitCode = 1; });
+
+
+ // Execute the actual pre-form contact routing, using the same exported
+ // owner alert pattern. No LINE SDK, network, or customer data is involved.
+const ownerSource=fs.readFileSync(require("node:path").join(__dirname,"line-owner-alert-runtime.js"),"utf8");
+const alertPatternSource=ownerSource.match(/const SUPPORT_PATTERN = (.+);/);
+assert.ok(alertPatternSource);
+const alertPattern=runInNewContext(alertPatternSource[1]);
+const routeEnd=message.indexOf("  // Never consume an explicit after-sales request");
+assert.ok(routeEnd>0);
+const prefix=message.slice(0,routeEnd)+"\nreturn \"fall-through\";\n}";
+const { aliasRoute, stateForTest } = runInNewContext(
+  "(function(){ let state; const getState=()=>state; "+prefix+"; return {aliasRoute:(event,nextState)=>{state=nextState;return handleMessage(event);}, stateForTest:()=>state};})()",
+  {
+    require: name=>{assert.equal(name,"./line-source-attribution");return {normalizeProductEntry:x=>x,normalizeBusinessEntry:x=>x};},
+    ownerAlert:{SUPPORT_PATTERN:alertPattern},
+    sanitizeUserText: value=>String(value).trim(),
+    serviceInquiryReply:()=>null,
+    reply: async (_token,payload)=>payload,
+    textMsg: text=>({type:"text",text}),
+    flexCard: (title,body,buttons)=>({type:"flex",title,body,buttons}),
+    mainQuick:()=>[]
+  });
+
+(async()=>{
+  const inputs=["找客服","客服協助","聯絡客服","我要找客服","我要客服協助","我要聯絡客服","人工客服","我要人工客服"];
+  for(const text of inputs){
+    assert.equal(alertPattern.test(text),true);
+    const event={message:{type:"text",text},source:{userId:"fixture"},replyToken:"fixture-token"};
+    const checkout={step:"address"}, merchant={step:"name"};
+    const state={checkout,businessInquiry:merchant,consumerCustomQuantityId:"fixture-item"};
+    const card=await aliasRoute(event,state);
+    assert.equal(card.title,"仙加味｜聯絡我們");
+    assert.ok(card.buttons.some(x=>x.text==="官方客服留言"));
+    assert.equal(state.checkout,checkout);
+    assert.equal(state.businessInquiry,merchant);
+    assert.equal(state.consumerCustomQuantityId,undefined);
+    const uncertain={checkout:{crmUncertain:true,trial:true,orderId:"SYNTHETIC"}};
+    const note=await aliasRoute(event,uncertain);
+    assert.match(note.text,/SYNTHETIC/);
+    assert.match(note.text,/勿再次送出或重複付款/);
+  }
+  assert.equal(await aliasRoute({message:{type:"text",text:"找客服是怎麼回事？"},source:{userId:"fixture"}},{}),"fall-through");
+  console.log("PASS all existing owner-alert aliases route before forms, preserve checkout and block uncertain trial resubmission");
+})().catch(error=>{console.error(error);process.exitCode=1;});
