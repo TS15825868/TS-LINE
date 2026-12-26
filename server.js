@@ -1717,6 +1717,9 @@ async function handleMessage(event) {
   const sourceAttribution = require("./line-source-attribution");
   const incomingText = sanitizeUserText(event.message.text, 500);
   let text = sourceAttribution.normalizeProductEntry(sourceAttribution.normalizeBusinessEntry(incomingText));
+  // Use the same exact human-support commands as the owner alert middleware.
+  // Route them before any checkout, quantity, or merchant form consumes text.
+  if (/^(?:我要)?(?:人工客服|客服協助|聯絡客服|找客服)$/.test(text)) text = "人工客服";
   if (/^(?:營業人資訊|商行資訊|統編|統一編號)[？?]?$/.test(text)) {
     return reply(event.replyToken, textMsg("仙加味商行｜統一編號：00702569。商品與交易事項請在此對話洽詢仙加味官方 LINE（@762jybnm）。"));
   }
