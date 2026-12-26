@@ -548,6 +548,7 @@ async function reply(token, messages) {
         console.error("LINE 純文字備援回覆失敗（無顧客資料）：", lastReplyError);
       }
     }
+    replyObservation.failProvider();
     return false;
   }
 }
