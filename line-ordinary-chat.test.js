@@ -78,11 +78,12 @@ const help = runInNewContext(
 })().catch(error => { console.error(error); process.exitCode = 1; });
 
 
- // Execute the actual pre-form contact routing, using the same exported
+ // Execute the actual pre-form contact routing, against the same exact
  // owner alert pattern. No LINE SDK, network, or customer data is involved.
 const ownerSource=fs.readFileSync(require("node:path").join(__dirname,"line-owner-alert-runtime.js"),"utf8");
 const alertPatternSource=ownerSource.match(/const SUPPORT_PATTERN = (.+);/);
 assert.ok(alertPatternSource);
+assert.ok(message.includes("if ("+alertPatternSource[1]+".test(text)) text = \"人工客服\";"), "Human support command patterns must not diverge");
 const alertPattern=runInNewContext(alertPatternSource[1]);
 const routeEnd=message.indexOf("  // Never consume an explicit after-sales request");
 assert.ok(routeEnd>0);
@@ -91,7 +92,6 @@ const { aliasRoute, stateForTest } = runInNewContext(
   "(function(){ let state; const getState=()=>state; "+prefix+"; return {aliasRoute:(event,nextState)=>{state=nextState;return handleMessage(event);}, stateForTest:()=>state};})()",
   {
     require: name=>{assert.equal(name,"./line-source-attribution");return {normalizeProductEntry:x=>x,normalizeBusinessEntry:x=>x};},
-    ownerAlert:{SUPPORT_PATTERN:alertPattern},
     sanitizeUserText: value=>String(value).trim(),
     serviceInquiryReply:()=>null,
     reply: async (_token,payload)=>payload,
