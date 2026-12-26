@@ -6,7 +6,8 @@ const {applyMaster,getPhotoAuthority}=require("../product-sales-master");
 const ROOT=path.resolve(__dirname,"..");
 const DATA_PATH=path.join(ROOT,"data.json");
 const AUTHORITY_PATH=path.join(ROOT,"assets/data/official-products.json");
-const MASTER_URL=process.env.PRODUCT_MASTER_URL||"https://raw.githubusercontent.com/TS15825868/xianjiawei/main/public-product-master.json";
+const {RAW_URL,fetchPublicMaster}=require("./public-master-fetch");
+const MASTER_URL=process.env.PRODUCT_MASTER_URL||RAW_URL;
 const stable=v=>JSON.stringify(v,null,2)+"\n";
 const REQUIRED_CURRENT_IDS=["guilu-gao","guilu-drink-30","guilu-drink-180","luerong-fen"];
 const QIXUAN_ID="qixuan-guilu-drink-powder";
@@ -56,9 +57,7 @@ async function fetchMaster(){
     const master=JSON.parse(fs.readFileSync(process.env.PRODUCT_MASTER_FILE,"utf8"));
     validateMaster(master);return master;
   }
-  const response=await fetch(MASTER_URL,{headers:{"user-agent":"xianjiawei-lineoa-public-product-ssot"}});
-  if(!response.ok)throw new Error(`無法下載官網公開產品母資料：HTTP ${response.status}`);
-  const master=await response.json();validateMaster(master);return master;
+  const master=await fetchPublicMaster(MASTER_URL);validateMaster(master);return master;
 }
 
 function mergeAuthority(local,master){
