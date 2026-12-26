@@ -1724,10 +1724,11 @@ async function handleMessage(event) {
   let text = sourceAttribution.normalizeProductEntry(sourceAttribution.normalizeBusinessEntry(incomingText));
   // Use the same exact human-support commands as the owner alert middleware.
   // Route them before any checkout, quantity, or merchant form consumes text.
-  if (/^(?:我要)?(?:人工客服|客服協助|聯絡客服|找客服)$/.test(text)) text = "人工客服";
+  if (/^(?:(?:我要)?(?:人工客服|客服協助|聯絡客服|找客服)|客服|官方客服留言)$/.test(text)) text = "人工客服";
   if (/^(?:營業人資訊|商行資訊|統編|統一編號)[？?]?$/.test(text)) {
     return reply(event.replyToken, textMsg("仙加味商行｜統一編號：00702569。商品與交易事項請在此對話洽詢仙加味官方 LINE（@762jybnm）。"));
   }
+  const supportTopic = /^客服｜(商品與用法|價格與優惠|訂單與配送|商家合作)$/.exec(text);
   const serviceReply = serviceInquiryReply(text);
   if (serviceReply) return reply(event.replyToken, textMsg(serviceReply));
 
@@ -1750,12 +1751,47 @@ async function handleMessage(event) {
     ]));
   }
   // Contact shortcuts must remain available even during an active order or merchant form.
-  if (/^(我要人工客服|人工客服|客服|聯絡我們|聯絡業務|業務聯絡|業務LINE|請業務聯絡我|請業務回覆|官方客服留言)$/.test(text)) {
-    if (/^(我要人工客服|人工客服|客服|官方客服留言)$/.test(text) && state.checkout?.crmUncertain && state.checkout?.trial) {
+  const supportResume = state.checkout ? {label:"繼續原填寫",text:"繼續填寫",cancel:"取消"}
+    : state.merchantOrderInquiry ? {label:"繼續原填寫",text:"繼續商家採購",cancel:"取消商家採購"}
+    : state.businessInquiry ? {label:"繼續原填寫",text:"繼續合作洽談",cancel:"取消合作洽談"}
+    : state.merchantQuickOrder ? {label:"查看原採購清單",text:"商採清單",cancel:"取消商採快捷"} : null;
+  if (supportTopic || /^(我要人工客服|人工客服|客服|客服分類|聯絡我們|聯絡業務|業務聯絡|業務LINE|請業務聯絡我|請業務回覆|官方客服留言)$/.test(text)) {
+    if (supportTopic || /^(我要人工客服|人工客服|客服|客服分類|官方客服留言)$/.test(text)) {
+      if (supportResume) state.humanSupportPaused = true;
+      if (supportTopic) delete state.consumerCustomQuantityId;
+    }
+    if ((supportTopic || /^(我要人工客服|人工客服|客服|客服分類|官方客服留言)$/.test(text)) && state.checkout?.crmUncertain && state.checkout?.trial) {
       return reply(event.replyToken, textMsg(`請在此對話留言，由仙加味客服查詢試喝申請編號：${state.checkout.orderId}。尚未確認收件前，請勿再次送出或重複付款。`));
     }
-    if (text === "官方客服留言") {
-      return reply(event.replyToken, textMsg("請直接在官方 LINE 對話留下商品、訂單或配送需求，客服會協助確認。", mainQuick()));
+    if (supportTopic) {
+      const prompts = {
+        "商品與用法": "請直接留言商品名稱，以及想了解的規格、成分、保存或使用方式。",
+        "價格與優惠": "請直接留言想了解的商品與數量，專人將協助確認價格及適用優惠。",
+        "訂單與配送": "請直接留言想查詢的訂單編號（如有）或配送問題，無須重新下單。",
+        "商家合作": "請直接留言商家名稱及希望合作的方式，例如批發、採購或通路合作。",
+      };
+      const shortcuts = {
+        "商品與用法": [{label:"看產品",text:"看產品"},{label:"看使用方式",text:"使用方式"},{label:"常見問題",text:"常見問題"}],
+        "價格與優惠": [{label:"查看價格方案",text:"價格方案"}],
+        "訂單與配送": [{label:"查看配送付款",text:"配送付款"},{label:"查看購買清單",text:"查看購買清單"}],
+        "商家合作": [{label:"商家合作申請",text:"商家合作"},{label:"聯絡業務",text:"聯絡業務"}],
+      };
+      const actions = supportResume ? [{label:supportResume.label,text:supportResume.text}] : shortcuts[supportTopic[1]];
+      return reply(event.replyToken, flexCard("仙加味｜"+supportTopic[1], prompts[supportTopic[1]]+"\n我們將由專人接續回覆。", [
+        ...actions, {label:"返回客服分類",text:"客服分類"},
+      ]));
+    }
+    if (/^(我要人工客服|人工客服|客服|客服分類|官方客服留言)$/.test(text)) {
+      // Explicit human support stays in this conversation. The first tap
+      // is the handoff; category buttons clarify what help is needed.
+      return reply(event.replyToken, flexCard("仙加味｜人工客服",
+        "您好，請選擇您想詢問的項目，也可以直接在此對話留言。我們將由專人接續回覆。", [
+        {label:"商品與使用方式",text:"客服｜商品與用法"},
+        {label:"價格與優惠",text:"客服｜價格與優惠"},
+        {label:"訂單與配送",text:"客服｜訂單與配送"},
+        {label:"商家合作",text:"客服｜商家合作"},
+        ...(supportResume ? [{label:supportResume.label,text:supportResume.text}] : []),
+      ]));
     }
     if (/^(聯絡業務|業務聯絡|業務LINE)$/.test(text)) {
       return reply(event.replyToken, flexCard("仙加味｜聯絡業務", "批發採購、合作洽談與大量訂購可聯絡業務；報價及正式訂單仍由專人確認。", [{label:"加入業務 LINE",uri:"https://line.me/ti/p/gpgcEZ0HHE"},{label:"官方客服",text:"官方客服留言"}]));
@@ -1764,6 +1800,12 @@ async function handleMessage(event) {
       return reply(event.replyToken, textMsg("請在官方 LINE 留下稱呼、聯絡方式與需求，業務人員將接續處理。", mainQuick()));
     }
     return reply(event.replyToken, flexCard("仙加味｜聯絡我們", "商品、訂單及配送請透過官方 LINE；批發及合作亦可聯絡業務。", [{label:"官方 LINE 客服",text:"官方客服留言"},{label:"聯絡業務",uri:"https://line.me/ti/p/gpgcEZ0HHE"},{label:"請業務聯絡我",text:"請業務聯絡我"},{label:"看產品",text:"看產品"}]));
+  }
+  // A person asking for support can leave a message without it being saved
+  // as an address, name or merchant data. Resume only by its visible button.
+  if (state.humanSupportPaused) {
+    if (!supportResume || text === supportResume.text || text === supportResume.cancel) delete state.humanSupportPaused;
+    else return true;
   }
   // Never consume an explicit after-sales request as the next field of an active form.
   if (isAfterSalesSupportRequest(text)) return acknowledgeHumanSupport(event, state, text);

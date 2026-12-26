@@ -85,6 +85,8 @@ const alertPatternSource=ownerSource.match(/const SUPPORT_PATTERN = (.+);/);
 assert.ok(alertPatternSource);
 assert.ok(message.includes("if ("+alertPatternSource[1]+".test(text)) text = \"人工客服\";"), "Human support command patterns must not diverge");
 const alertPattern=runInNewContext(alertPatternSource[1]);
+const topicPatternSource=ownerSource.match(/const SUPPORT_TOPIC_PATTERN = (.+);/);
+assert.ok(topicPatternSource&&message.includes("const supportTopic = "+topicPatternSource[1]+".exec(text);"),"Category pattern must match manager alert");
 const routeEnd=message.indexOf("  // Never consume an explicit after-sales request");
 assert.ok(routeEnd>0);
 const prefix=message.slice(0,routeEnd)+"\nreturn \"fall-through\";\n}";
@@ -101,15 +103,17 @@ const { aliasRoute, stateForTest } = runInNewContext(
   });
 
 (async()=>{
-  const inputs=["找客服","客服協助","聯絡客服","我要找客服","我要客服協助","我要聯絡客服","人工客服","我要人工客服"];
+  const inputs=["找客服","客服協助","聯絡客服","我要找客服","我要客服協助","我要聯絡客服","人工客服","我要人工客服","客服","官方客服留言"];
   for(const text of inputs){
     assert.equal(alertPattern.test(text),true);
     const event={message:{type:"text",text},source:{userId:"fixture"},replyToken:"fixture-token"};
     const checkout={step:"address"}, merchant={step:"name"};
     const state={checkout,businessInquiry:merchant,consumerCustomQuantityId:"fixture-item"};
     const card=await aliasRoute(event,state);
-    assert.equal(card.title,"仙加味｜聯絡我們");
-    assert.ok(card.buttons.some(x=>x.text==="官方客服留言"));
+    assert.equal(card.title,"仙加味｜人工客服");
+    assert.match(card.body,/直接在此對話留言/);
+    assert.match(card.body,/我們將由專人接續回覆/);
+    assert.deepEqual(Array.from(card.buttons, x=>x.text),["客服｜商品與用法","客服｜價格與優惠","客服｜訂單與配送","客服｜商家合作","繼續填寫"]);
     assert.equal(state.checkout,checkout);
     assert.equal(state.businessInquiry,merchant);
     assert.equal(state.consumerCustomQuantityId,undefined);
@@ -118,6 +122,24 @@ const { aliasRoute, stateForTest } = runInNewContext(
     assert.match(note.text,/SYNTHETIC/);
     assert.match(note.text,/勿再次送出或重複付款/);
   }
+  for(const topic of ["商品與用法","價格與優惠","訂單與配送","商家合作"]){
+    const state={checkout:{step:"address"},businessInquiry:{step:"name"}};
+    const before=JSON.stringify(state);
+    const card=await aliasRoute({message:{type:"text",text:"客服｜"+topic},source:{userId:"fixture"}},state);
+    assert.equal(card.title,"仙加味｜"+topic);
+    assert.match(card.body,/請直接留言/);
+    assert.equal(card.buttons[0].text,"繼續填寫");
+    assert.equal(card.buttons[1].text,"客服分類");
+    assert.equal(state.humanSupportPaused,true);
+    assert.equal(await aliasRoute({message:{type:"text",text:"我想詢問這個產品"},source:{userId:"fixture"}},state),true);
+    assert.equal(await aliasRoute({message:{type:"text",text:"繼續填寫"},source:{userId:"fixture"}},state),"fall-through");
+    assert.equal(JSON.stringify(state),before);
+  }
+  const back=await aliasRoute({message:{type:"text",text:"客服分類"},source:{userId:"fixture"}},{});
+  assert.equal(back.title,"仙加味｜人工客服");
+  const generalContact=await aliasRoute({message:{type:"text",text:"聯絡我們"},source:{userId:"fixture"}},{});
+  assert.equal(generalContact.title,"仙加味｜聯絡我們");
+  assert.ok(generalContact.buttons.some(x=>x.text==="官方客服留言"));
   assert.equal(await aliasRoute({message:{type:"text",text:"找客服是怎麼回事？"},source:{userId:"fixture"}},{}),"fall-through");
   console.log("PASS all existing owner-alert aliases route before forms, preserve checkout and block uncertain trial resubmission");
 })().catch(error=>{console.error(error);process.exitCode=1;});

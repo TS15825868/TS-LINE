@@ -15,7 +15,7 @@ const WELCOME_PATTERN = /歡迎來到仙加味/;
 const FORMAL_WELCOME_HERO_URL =
   "https://ts-line.onrender.com/mascot/welcome-hd.jpg?v=20260824-final-welcome-v3";
 const FORMAL_WELCOME_DESCRIPTION =
-  "您好，歡迎來到仙加味。\n想找商品，點「看產品」或「幫我推薦」，也可輸入「商品分類」。\n想先試喝，點「申請試喝」先看內容、運費與申請條件。\n需要真人協助，請輸入「人工客服」，再點「官方 LINE 客服」留言。";
+  "您好，歡迎來到仙加味。\n想找商品，點「看產品」或「幫我推薦」，也可輸入「商品分類」。\n想先試喝，點「申請試喝」先看內容、運費與申請條件。\n需要真人協助，請輸入「人工客服」，直接在此對話留言。";
 
 function collectText(node, out = []) {
   if (!node || typeof node !== "object") return out;

@@ -12,7 +12,8 @@ const line = require("@line/bot-sdk");
 
 const VERSION = "20261119-owner-alert-source-v3";
 const BIND_COMMAND = "綁定人工客服通知";
-const SUPPORT_PATTERN = /^(?:我要)?(?:人工客服|客服協助|聯絡客服|找客服)$/;
+const SUPPORT_TOPIC_PATTERN = /^客服｜(商品與用法|價格與優惠|訂單與配送|商家合作)$/;
+const SUPPORT_PATTERN = /^(?:(?:我要)?(?:人工客服|客服協助|聯絡客服|找客服)|客服|官方客服留言)$/;
 
 // LINE may redeliver the SAME webhook event. Send one manager notification
 // per signed webhookEventId, including while an earlier push is in flight.
@@ -98,7 +99,7 @@ function inspectEvents(req) {
       continue;
     }
 
-    if (SUPPORT_PATTERN.test(text) && claimOwnerAlertEvent(event)) {
+    if ((SUPPORT_PATTERN.test(text) || SUPPORT_TOPIC_PATTERN.test(text)) && claimOwnerAlertEvent(event)) {
       pushOwnerAlert(event, text).then((ok) => {
         if (ok) console.log("[XJW_OWNER_ALERT] sent");
         else console.log("[XJW_OWNER_ALERT] skipped: OWNER_LINE_USER_ID not configured");
