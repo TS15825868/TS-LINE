@@ -22,7 +22,8 @@ test("SDK ACK timestamp is from reply boundary, not slow handler completion",asy
  });
  assert.deepEqual(observation.snapshot(),{
  lastCustomerReplyDisposition:"acknowledged",lastCustomerReplyDispositionAt:new Date(clock).toISOString(),
- lastCustomerReplyAcknowledgedAt:new Date(clock-900).toISOString(),lastCustomerReplyAckApproxMs:600});
+ lastCustomerReplyAcknowledgedAt:new Date(clock-900).toISOString(),lastCustomerReplyAckApproxMs:600,
+ lastCustomerReplyFailureAt:"",lastCustomerReplySuccessAt:new Date(clock-900).toISOString(),lastCustomerReplyFailureUnresolved:false});
 });
 test("silent, uncertain SDK failure, missing credentials, handler failure and unsupported event distinguish evidence",async()=>{
  const {observation,harness}=fixture();const event={type:"message",timestamp:Date.now()};
@@ -51,6 +52,19 @@ test("concurrent silent/ack/failed event isolation, completion order, no private
  await observation.observe({type:"message"},async()=>false);
  assert.equal(observation.snapshot().lastCustomerReplyDisposition,"failed");
  const raw=JSON.stringify(observation.snapshot());assert.doesNotMatch(raw,/PRIVATE_TEST|TOKEN_TEST|MESSAGE_TEST/);
+});
+test("actual SDK failure remains unresolved across silent events; only actual ACK clears it, including same-ms ordering",async()=>{
+ const now=Date.parse("2026-12-26T13:00:00Z");
+ const {observation,harness}=fixture(()=>now),event={type:"message",timestamp:now};
+ await observation.observe(event,()=>harness({replyMessage:async()=>{throw {status:503}}})("OFFLINE1",{type:"text"}));
+ const failedAt=observation.snapshot().lastCustomerReplyFailureAt;
+ assert.equal(failedAt,new Date(now).toISOString());assert.equal(observation.snapshot().lastCustomerReplyFailureUnresolved,true);
+ await observation.observe(event,async()=>true);
+ assert.equal(observation.snapshot().lastCustomerReplyDisposition,"silent");assert.equal(observation.snapshot().lastCustomerReplyFailureAt,failedAt);assert.equal(observation.snapshot().lastCustomerReplyFailureUnresolved,true);
+ await observation.observe(event,()=>harness({replyMessage:async()=>{}})("OFFLINE2",{type:"text"}));
+ assert.equal(observation.snapshot().lastCustomerReplySuccessAt,failedAt);assert.equal(observation.snapshot().lastCustomerReplyFailureUnresolved,false);
+ await observation.observe(event,()=>harness({replyMessage:async()=>{throw {status:503}}})("OFFLINE3",{type:"text"}));
+ assert.equal(observation.snapshot().lastCustomerReplyFailureUnresolved,true);
 });
 assert.match(source,/return replyObservation\.observe\(event,async\(\)=>\{/);
 assert.match(source,/\.\.\.replyObservation\.snapshot\(\)/);
