@@ -81,7 +81,7 @@ const makeReplyHarness=vm.runInNewContext([
  source.slice(fallbackStart,replyEnd),
  'return {reply,get:()=>({lastReplyError,lastReplySuccessAt})};',
  '})'
-].join('\n'),{Date,console:{error(){},warn(){}}});
+].join('\n'),{Date,replyObservation:{attempt(){},acknowledge(){}},console:{error(){},warn(){}}});
 (async()=>{
  let attempts=0;
  const accepted=makeReplyHarness({async replyMessage({messages}){
