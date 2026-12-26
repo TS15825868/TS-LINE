@@ -64,6 +64,7 @@ let lastCustomerProcessingMs = null;
 let lastEventToLineAckApproxMs = null;
 let lastCustomerEventProcessedAt = "";
 let lastCustomerResponseAccepted = false;
+const replyObservation = require("./line-customer-reply-observation").createCustomerReplyObservation();
 let slowCustomerEventCount = 0;
 const states = new Map();
 const processedWebhookEvents = new Map();
@@ -493,6 +494,7 @@ function claimReplyToken(token) {
   return true;
 }
 async function reply(token, messages) {
+  replyObservation.attempt();
   if (!client) {
     lastReplyError = "LINE credentials are not configured";
     console.warn("LINE credentials are not configured; reply skipped.");
@@ -509,6 +511,7 @@ async function reply(token, messages) {
   try {
     await client.replyMessage({ replyToken: token, messages: normalized });
     lastReplySuccessAt = new Date().toISOString();
+    replyObservation.acknowledge();
     lastReplyError = "";
     return true;
   } catch (error) {
@@ -534,6 +537,7 @@ async function reply(token, messages) {
           }],
         });
         lastReplySuccessAt = new Date().toISOString();
+        replyObservation.acknowledge();
         // Recovery succeeded; never leave the previous rejected Flex as a live error.
         lastReplyError = "";
         return true;
@@ -2520,6 +2524,8 @@ function recordCustomerReplyTiming(event,startedAt,accepted){
   const endedAt=Date.now();
   const handlerMs=Math.max(0,endedAt-startedAt);
   const eventAt=Number(event?.timestamp);
+  // Legacy compatibility timing (includes silent handled events). Consumers
+  // requiring provider acknowledgment must use replyObservation.snapshot().
   // Event timestamp includes time waiting for Render to wake, if supplied
   // by LINE. Filter clock skew and stale event redeliveries; this is an
   // approximation up to LINE API acceptance, not a recipient delivery SLA.
@@ -2537,6 +2543,7 @@ async function handleEvent(event) {
   if (!beginWebhookEvent(event)) return Promise.resolve();
   const startedAt=Date.now();
 
+  return replyObservation.observe(event,async()=>{
   try {
     let result;
     if ((event.type === "message" || event.type === "postback") &&
@@ -2596,6 +2603,7 @@ async function handleEvent(event) {
     recordCustomerReplyTiming(event,startedAt,false);
     throw error;
   }
+  });
 }
 
 app.get(supportStats.path, (req, res) => supportStats.readSupportStats(req, res));
@@ -2642,6 +2650,7 @@ app.get("/healthz", (_req, res) => {
     lastEventToLineAckApproxMs,
     lastCustomerEventProcessedAt,
     lastCustomerResponseAccepted,
+    ...replyObservation.snapshot(),
     slowCustomerEventCount,
     customerReplyFullyDeliveredVerified:false,
     replyClient: "MessagingApiClient",
