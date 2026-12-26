@@ -13,13 +13,25 @@ function createCustomerReplyObservation(now=Date.now){
     lastCustomerReplyAcknowledgedAt:"",
     lastCustomerReplyAckApproxMs:null
   };
+  let lastCustomerReplyFailureAt="",lastCustomerReplySuccessAt="",lastCustomerReplyFailureUnresolved=false;
   function attempt(){
     const state=context.getStore();
     if(state)state.attempted=true;
   }
   function acknowledge(){
     const state=context.getStore();
-    if(state&&state.attempted)state.ackAt=now();
+    if(state&&state.attempted){
+      state.ackAt=now();
+      lastCustomerReplySuccessAt=new Date(state.ackAt).toISOString();
+      lastCustomerReplyFailureUnresolved=false;
+    }
+  }
+  function failProvider(){
+    const state=context.getStore();
+    if(state&&state.attempted){
+      lastCustomerReplyFailureAt=new Date(now()).toISOString();
+      lastCustomerReplyFailureUnresolved=true;
+    }
   }
   async function observe(event,handle){
     if(!["follow","postback","message"].includes(event?.type))return handle();
@@ -42,6 +54,6 @@ function createCustomerReplyObservation(now=Date.now){
       }
     });
   }
-  return {attempt,acknowledge,observe,snapshot:()=>({...latest})};
+  return {attempt,acknowledge,failProvider,observe,snapshot:()=>({...latest,lastCustomerReplyFailureAt,lastCustomerReplySuccessAt,lastCustomerReplyFailureUnresolved})};
 }
 module.exports={createCustomerReplyObservation};
