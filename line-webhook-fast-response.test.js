@@ -259,6 +259,19 @@ function fakeOwnerRuntime(env,captures){
  assert.equal(guarded.pushes.length,1,"Configured owner still receives legitimate 1:1 alerts");
  assert.equal(guarded.pushes[0].to,"U_PRIVATE_OWNER");
  assert.ok(!guarded.logs.join(" ").includes(privateId));
+ checked.inspectEvents({body:{events:[{
+   type:"message",webhookEventId:"OFFLINE_SUPPORT_CATEGORY",message:{type:"text",text:"客服｜訂單與配送"},
+   source:{type:"user",userId:privateId}}]}});
+ checked.inspectEvents({body:{events:[{
+   type:"message",webhookEventId:"OFFLINE_SUPPORT_CATEGORY",message:{type:"text",text:"客服｜訂單與配送"},
+   source:{type:"user",userId:privateId}}]}});
+ checked.inspectEvents({body:{events:[{
+   type:"message",webhookEventId:"OFFLINE_SUPPORT_BACK",message:{type:"text",text:"客服分類"},
+   source:{type:"user",userId:privateId}}]}});
+ await Promise.resolve();await Promise.resolve();
+ assert.equal(guarded.pushes.length,2,"Category alerts once; category-return does not consume another push");
+ assert.match(guarded.pushes[1].messages[0].text,/客服｜訂單與配送/);
+
  const fail={logs:[],pushes:[],fail:true};
  const failing=fakeOwnerRuntime({CHANNEL_ACCESS_TOKEN:"OFFLINE_FAKE_TOKEN",
    OWNER_LINE_USER_ID:"U_PRIVATE_OWNER"},fail);
@@ -543,14 +556,19 @@ const fixtureRetail=()=>[{id:"guilu-gao",name:"龜鹿膏",qty:1,total:1800,unit:
 const menuGuardStart=source.indexOf('  if (text === "訂購與試喝")');
 const menuGuardEnd=source.indexOf('  // 合作資格',menuGuardStart);
 assert.ok(menuGuardStart>0&&menuGuardEnd>menuGuardStart&&menuGuardEnd<source.indexOf("const navigation = state.checkout ? checkoutNavigationReply"));
-const menuDuringCheckout=vm.runInNewContext("(function(state,text){const event={replyToken:'offline'};const reply=(_token,card)=>card,textMsg=(text,buttons)=>({text,buttons}),mainQuick=()=>[],purchaseServiceReply=()=>({title:'訂購與試喝'}),trialCheckoutHold=()=>null,flexCard=(title,text,buttons)=>({title,text,buttons});"+source.slice(menuGuardStart,menuGuardEnd)+"})");
+const menuDuringCheckout=vm.runInNewContext("(function(state,text){const event={replyToken:'offline'};const supportTopic=/^客服｜(商品與用法|價格與優惠|訂單與配送|商家合作)$/.exec(text);const reply=(_token,card)=>card,textMsg=(text,buttons)=>({text,buttons}),mainQuick=()=>[],purchaseServiceReply=()=>({title:'訂購與試喝'}),trialCheckoutHold=()=>null,flexCard=(title,text,buttons)=>({title,text,buttons});"+source.slice(menuGuardStart,menuGuardEnd)+"})");
 const menuState={cart:fixtureRetail(),checkout:{trial:true,step:"name",name:""}};
 const beforeMenus=JSON.stringify(menuState);
 assert.equal(menuDuringCheckout(menuState,"訂購與試喝").title,"訂購與試喝");
-assert.equal(menuDuringCheckout(menuState,"我要人工客服").title,"仙加味｜聯絡我們");
-assert.match(menuDuringCheckout(menuState,"官方客服留言").text,/在官方 LINE 對話留下/);
+assert.equal(menuDuringCheckout(menuState,"我要人工客服").title,"仙加味｜人工客服");
+assert.equal(menuDuringCheckout(menuState,"官方客服留言").title,"仙加味｜人工客服");
+assert.equal(menuDuringCheckout(menuState,"客服｜商品與用法").title,"仙加味｜商品與用法");
+assert.equal(menuDuringCheckout(menuState,"客服分類").title,"仙加味｜人工客服");
+assert.equal(menuDuringCheckout(menuState,"聯絡我們").title,"仙加味｜聯絡我們");
 assert.match(menuDuringCheckout(menuState,"商家合作").text,/先完成或取消/);
-assert.equal(JSON.stringify(menuState),beforeMenus,"三個上游入口不得把指令填入收件資料");
+assert.equal(menuState.humanSupportPaused,true);
+delete menuState.humanSupportPaused;
+assert.equal(JSON.stringify(menuState),beforeMenus,"上游入口不得把指令填入收件資料");
 const fakeTrialFlow=saveCRM=>trialFlowFactory({
   DATA:{trialCampaign:{contents:"30cc小玻璃罐×3罐"}},trialShippingOption:id=>id==="shop"?testTrialShipment:null,
   flexCard:(title,text,actions)=>({title,text,actions}),textMsg:(text,actions)=>({text,actions}),mainQuick:()=>[],reply:(_token,message)=>message,
