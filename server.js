@@ -1813,7 +1813,25 @@ async function handleMessage(event) {
     else return true;
   }
   // Never consume an explicit after-sales request as the next field of an active form.
-  if (isAfterSalesSupportRequest(text)) return acknowledgeHumanSupport(event, state, text);
+  if (isAfterSalesSupportRequest(text)) {
+    // A follow-up explanation (or bare number) is a service message, not the
+    // next address, contact, or quantity field. Keep submitted/held orders intact.
+    delete state.consumerCustomQuantityId;
+    if (supportResume) {
+      state.humanSupportPaused = true;
+      void supportTopics.record(event.webhookEventId, text);
+      if (state.checkout?.crmUncertain && state.checkout?.trial) {
+        return reply(event.replyToken, trialCheckoutHoldReply(state.checkout));
+      }
+      state.lastHumanWaitAt = Date.now();
+      return reply(event.replyToken, choiceCard("仙加味｜訂單與配送",
+        "已收到您的售後詢問，原本的填寫資料已保留。請直接在此對話留言說明需求，將由專人接續回覆。若要繼續原本的填寫，請點下方按鈕。", [
+          {label:supportResume.label,text:supportResume.text},
+          {label:"查看客服分類",text:"客服分類"},
+        ]));
+    }
+    return acknowledgeHumanSupport(event, state, text);
+  }
   // Exact recipe shortcuts are read-only even while a form is waiting for free text.
   // Match no mixed order/health requests; normal form and safety handling stay intact.
   if (state.checkout || state.businessInquiry || state.merchantOrderInquiry ||
