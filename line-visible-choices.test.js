@@ -236,3 +236,30 @@ test("usage guide preserves its five product and content navigation choices", ()
   assert.equal(opening.footer.contents[3].action.uri, url("ingredients.html"));
   assert.equal(card.contents.contents[1].footer.contents[0].action.text, "選擇數量｜fixture");
 });
+
+test("ordinary service, stock and approved FAQ replies expose persistent card choices", async () => {
+  const local = {...context, reply: (_token,payload)=>payload, MIXED_ORDER_NOTICE:"合規交期測試",
+    matchApprovedFaq: text=>text==="核准問答"?{text:"核准問答內容"}:null};
+  // Extract actual early and late handler branches; no live SDK or customer data.
+  const early = vm.runInNewContext(helpers+"\n(async function(event,text){"+
+    slice("  const serviceReply = serviceInquiryReply(text);","  // Acknowledgements and small talk")+
+    "return null;})",local);
+  const event={replyToken:"fixture-only"};
+  for(const question of ["可以自取嗎","請問營業時間","仙加味地址在哪裡"]){
+    const card=await early(event,question);
+    assert.deepEqual(actions(card),["看產品","訂購與試喝","常見問題","找客服"]);
+    assert.equal(card.contents.body.contents[0].text,"仙加味｜門市與商品諮詢");
+  }
+  assert.equal(await early(event,"您好"),null);
+  const late=vm.runInNewContext(helpers+"\n(async function(event,text){"+
+    slice("  if (/到貨|現貨|上架|可以買|能買|開放下單|何時出貨|出貨時間|盒子|盒裝/.test(text))","  const product = detectProduct(text);")+
+    "return null;})",{...local, mainQuick: undefined});
+  const expected=["申請試喝","看產品","幫我推薦","怎麼使用","常見問題","查看購買清單","我要人工客服"];
+  const stock=await late(event,"目前有現貨嗎");
+  const faq=await late(event,"核准問答");
+  assert.deepEqual(actions(stock),expected);
+  assert.deepEqual(actions(faq),expected);
+  assert.match(stock.contents.body.contents[1].text,/合規交期測試/);
+  assert.equal(faq.contents.body.contents[1].text,"核准問答內容");
+  assert.equal(await late(event,"未辨識問題"),null);
+});
