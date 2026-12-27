@@ -32,7 +32,7 @@ const routes = runInNewContext(supportRoute + "\n({ isAfterSalesSupportRequest, 
 });
 for (const input of ["退款", "我要退款", "想退貨", "請協助換貨。", "查訂單", "我的訂單還沒收到", "查出貨進度"]) assert.equal(routes.isAfterSalesSupportRequest(input), true, input);
 for (const input of ["取消", "查看購買清單", "這個能退款嗎", "我想買龜鹿膏", "訂購與試喝", "你好"]) assert.equal(routes.isAfterSalesSupportRequest(input), false, input);
-const explicitSupport = message.indexOf("if (isAfterSalesSupportRequest(text)) return acknowledgeHumanSupport(event, state, text);");
+const explicitSupport = message.indexOf("if (isAfterSalesSupportRequest(text)) {");
 assert.ok(explicitSupport > 0 && explicitSupport < message.indexOf("// Exact recipe shortcuts"), "售後文字不能填入進行中的表單");
 (async () => {
   const event = { webhookEventId: "synthetic", source: { userId: "synthetic" } };
@@ -87,11 +87,11 @@ assert.ok(message.includes("if ("+alertPatternSource[1]+".test(text)) text = \"�
 const alertPattern=runInNewContext(alertPatternSource[1]);
 const topicPatternSource=ownerSource.match(/const SUPPORT_TOPIC_PATTERN = (.+);/);
 assert.ok(topicPatternSource&&message.includes("const supportTopic = "+topicPatternSource[1]+".exec(text);"),"Category pattern must match manager alert");
-const routeEnd=message.indexOf("  // Never consume an explicit after-sales request");
+const routeEnd=message.indexOf("  // Exact recipe shortcuts");
 assert.ok(routeEnd>0);
 const prefix=message.slice(0,routeEnd)+"\nreturn \"fall-through\";\n}";
 const { aliasRoute, stateForTest } = runInNewContext(
-  "(function(){ let state; const getState=()=>state; "+prefix+"; return {aliasRoute:(event,nextState)=>{state=nextState;return handleMessage(event);}, stateForTest:()=>state};})()",
+  "(function(){ let state; const getState=()=>state; "+supportRoute+"\n"+prefix+"; return {aliasRoute:(event,nextState)=>{state=nextState;return handleMessage(event);}, stateForTest:()=>state};})()",
   {
     require: name=>{assert.equal(name,"./line-source-attribution");return {normalizeProductEntry:x=>x,normalizeBusinessEntry:x=>x};},
     sanitizeUserText: value=>String(value).trim(),
@@ -99,6 +99,10 @@ const { aliasRoute, stateForTest } = runInNewContext(
     reply: async (_token,payload)=>payload,
     textMsg: text=>({type:"text",text}),
     flexCard: (title,body,buttons)=>({type:"flex",title,body,buttons}),
+    choiceCard: (title,body,buttons)=>({type:"flex",title,body,buttons}),
+    trialCheckoutHoldReply: checkout=>({type:"hold", orderId:checkout.orderId}),
+    supportTopics: {record: async()=>{}},
+    customerReceipts: {enabled:()=>false},
     mainQuick:()=>[]
   });
 
@@ -142,4 +146,37 @@ const { aliasRoute, stateForTest } = runInNewContext(
   assert.ok(generalContact.buttons.some(x=>x.text==="官方客服留言"));
   assert.equal(await aliasRoute({message:{type:"text",text:"找客服是怎麼回事？"},source:{userId:"fixture"}},{}),"fall-through");
   console.log("PASS all existing owner-alert aliases route before forms, preserve checkout and block uncertain trial resubmission");
+})().catch(error=>{console.error(error);process.exitCode=1;});
+
+(async()=>{
+  const event = text => ({message:{type:"text", text},source:{userId:"fixture"},replyToken:"fixture",webhookEventId:"fixture"});
+  for (const [key,resume] of [
+    ["checkout","繼續填寫"],["merchantOrderInquiry","繼續商家採購"],
+    ["businessInquiry","繼續合作洽談"],["merchantQuickOrder","商採清單"],
+  ]) {
+    for (const request of ["退款","查訂單","我的訂單還沒收到"]) {
+      const draft={step:"address",data:{original:"fixture"}};
+      const state={[key]:draft,cart:["unchanged"]};
+      const result=await aliasRoute(event(request),state);
+      assert.equal(result.title,"仙加味｜訂單與配送");
+      assert.deepEqual(Array.from(result.buttons,x=>x.text),[resume,"客服分類"]);
+      assert.equal(state.humanSupportPaused,true);
+      assert.equal(await aliasRoute(event("補充內容，請幫我確認"),state),true);
+      assert.equal(await aliasRoute(event("17"),state),true);
+      assert.equal(state[key],draft);
+      assert.equal(JSON.stringify(draft),JSON.stringify({step:"address",data:{original:"fixture"}}));
+      assert.deepEqual(state.cart,["unchanged"]);
+      assert.equal(await aliasRoute(event(resume),state),"fall-through");
+      assert.equal(state.humanSupportPaused,undefined);
+    }
+  }
+  const custom={consumerCustomQuantityId:"fixture", cart:["unchanged"]};
+  assert.equal((await aliasRoute(event("退款"),custom)).type,"text");
+  assert.equal(custom.consumerCustomQuantityId,undefined);
+  assert.deepEqual(custom.cart,["unchanged"]);
+  const held={checkout:{trial:true,crmUncertain:true,orderId:"FIXTURE"}};
+  assert.equal((await aliasRoute(event("查訂單"),held)).type,"hold");
+  assert.equal(held.humanSupportPaused,true);
+  assert.equal(held.checkout.orderId,"FIXTURE");
+  console.log("PASS after-sales suspends four active form types and preserves uncertain trial, cart and quantity safety");
 })().catch(error=>{console.error(error);process.exitCode=1;});
