@@ -1,8 +1,8 @@
 "use strict";
 
 /**
- * LINE OA 入口試喝守門 v11
- * - 新好友 Webhook 歡迎卡第一層固定為：申請試喝／看產品／幫我推薦。
+ * LINE OA 入口試喝守門 v12
+ * - 新好友 Webhook 歡迎卡第一層固定為：申請試喝／看產品／幫我推薦／找客服。
  * - 歡迎 Hero 使用 2026-08-24 使用者確認的正式小老闆＋小鹿＋小烏龜歡迎圖。
  * - 圖片本體由安全拆分 payload 組回完整 JPEG，避免 GitHub Connector 截斷二進位檔。
  * - Hero 使用新版本 query 強制 LINE 重新抓圖，避免沿用舊白圖快取。
@@ -10,12 +10,12 @@
  */
 const line = require("@line/bot-sdk");
 
-const VERSION = "20260824-entry-trial-v11-final-welcome";
+const VERSION = "20261227-entry-trial-v12-final-welcome-support";
 const WELCOME_PATTERN = /歡迎來到仙加味/;
 const FORMAL_WELCOME_HERO_URL =
   "https://ts-line.onrender.com/mascot/welcome-hd.jpg?v=20260824-final-welcome-v3";
 const FORMAL_WELCOME_DESCRIPTION =
-  "您好，歡迎來到仙加味。\n想找商品，點「看產品」或「幫我推薦」，也可輸入「商品分類」。\n想先試喝，點「申請試喝」先看內容、運費與申請條件。\n需要真人協助，請輸入「人工客服」，直接在此對話留言。";
+  "您好，歡迎來到仙加味。\n想找商品，點「看產品」或「幫我推薦」，也可輸入「商品分類」。\n想先試喝，點「申請試喝」先看內容、運費與申請條件。\n需要真人協助，點「找客服」，選擇想詢問的項目。";
 
 function collectText(node, out = []) {
   if (!node || typeof node !== "object") return out;
@@ -45,6 +45,7 @@ function welcomeButtons() {
     button("申請試喝", "申請試喝", true),
     button("看產品", "看產品"),
     button("幫我推薦", "幫我推薦"),
+    button("找客服", "找客服"),
   ];
 }
 

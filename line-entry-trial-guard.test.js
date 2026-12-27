@@ -16,10 +16,12 @@ const welcome = {
 guard.walk(welcome);
 const bubble = welcome.contents;
 const buttons = bubble.footer.contents;
-assert.deepEqual(buttons.map((item) => item.action.label), ["申請試喝", "看產品", "幫我推薦"]);
+assert.deepEqual(buttons.map((item) => item.action.label), ["申請試喝", "看產品", "幫我推薦", "找客服"]);
 assert.equal(buttons[0].style, "primary");
 assert.equal(buttons[0].color, "#7B1E1E");
-assert.equal(buttons.length, 3);
+assert.equal(buttons.length, 4);
+assert.ok(buttons.every(item => item.action.type === "message"));
+assert.equal(buttons[3].style, "secondary");
 assert.equal(bubble.hero?.url, guard.FORMAL_WELCOME_HERO_URL);
 assert.match(String(bubble.hero?.url || ""), /^https:\/\/ts-line\.onrender\.com\/mascot\/welcome-hd\.jpg\?v=20260824-final-welcome-v3$/);
 assert.equal(bubble.hero?.aspectRatio, "4:3");
@@ -30,8 +32,8 @@ assert.equal(bodyTexts[0], "歡迎來到仙加味");
 assert.equal(bodyTexts[1], guard.FORMAL_WELCOME_DESCRIPTION);
 assert.doesNotMatch(bodyTexts.join("\n"), /5\s*[～~〜－-]\s*7/);
 assert.match(bodyTexts[1], /「申請試喝」先看內容、運費與申請條件/);
-assert.match(bodyTexts[1], /輸入「人工客服」，直接在此對話留言/);
-assert.deepEqual(buttons.map((item) => item.action.text), ["申請試喝", "看產品", "幫我推薦"]);
+assert.match(bodyTexts[1], /點「找客服」，選擇想詢問的項目/);
+assert.deepEqual(buttons.map((item) => item.action.text), ["申請試喝", "看產品", "幫我推薦", "找客服"]);
 
 const normal = {
   type: "flex",
@@ -47,4 +49,27 @@ const before = JSON.stringify(normal);
 guard.walk(normal);
 assert.equal(JSON.stringify(normal), before);
 
-console.log("PASS：歡迎卡使用 2026-08-24 正式歡迎 Hero，三入口維持正常；非歡迎卡不受影響。");
+console.log("PASS：歡迎卡使用 2026-08-24 正式歡迎 Hero，四入口維持正常；非歡迎卡不受影響。");
+
+// Capture the actual outbound replyMessage wrapper without an API call.
+const vm = require("node:vm");
+const fs = require("node:fs");
+let captured;
+class CapturingClient {
+  replyMessage(payload) { captured = payload; return "synthetic-ack"; }
+}
+vm.runInNewContext(fs.readFileSync(require.resolve("./line-entry-trial-guard"), "utf8"), {
+  module: {exports:{}},
+  require: id => {
+    assert.equal(id, "@line/bot-sdk");
+    return {messagingApi:{MessagingApiClient:CapturingClient}};
+  }
+});
+const outbound = JSON.parse(JSON.stringify(welcome));
+outbound.contents.footer.contents.pop(); // simulate an outer guard that removed the fourth action
+assert.equal(new CapturingClient().replyMessage({replyToken:"offline",messages:[outbound]}), "synthetic-ack");
+const sent = captured.messages[0].contents;
+assert.deepEqual(Array.from(sent.footer.contents, item => item.action.text), ["申請試喝","看產品","幫我推薦","找客服"]);
+assert.match(sent.body.contents[1].text, /點「找客服」/);
+assert.equal(sent.hero.url, guard.FORMAL_WELCOME_HERO_URL);
+console.log("PASS final outbound payload restores the visible human-support entry without sending a LINE message");

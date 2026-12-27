@@ -4,7 +4,7 @@
  * LINE OA Express bootstrap｜目前正式媒體版
  *
  * server.js 建立自己的 Express app；本 bootstrap 在 app 建立當下掛上：
- * - line-entry-trial-guard：最先載入、成為最內層 outbound guard，確保其他卡片規則跑完後，歡迎卡最後仍固定為申請試喝／看產品／幫我推薦。
+ * - line-entry-trial-guard：最先載入、成為最內層 outbound guard，確保其他卡片規則跑完後，歡迎卡最後仍固定為申請試喝／看產品／幫我推薦／找客服。
  * - welcome-hero-route：使用者核准的高解析歡迎 Hero，避免舊 600x600 圖在 LINE 放大模糊。
  * - line-image-safety 正式產品／DM／試喝 JPEG 路由
  * - line-final-card-hero-guard：只補缺 hero，不覆蓋正式產品圖
@@ -15,7 +15,7 @@
 const express = require("express");
 
 // 重要：replyMessage 的 patch 是層層包裝。這支要最先載入，才能成為最內層，
-// 讓其他 guard 先處理完 payload，最後才由歡迎卡 guard 固定三顆按鈕再送 LINE API。
+// 讓其他 guard 先處理完 payload，最後才由歡迎卡 guard 固定四顆按鈕再送 LINE API。
 require("./line-entry-trial-guard");
 
 const welcomeHero = require("./welcome-hero-route");
