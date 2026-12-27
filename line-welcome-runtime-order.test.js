@@ -21,4 +21,4 @@ assert.ok(entry < finalHero, "歡迎試喝 guard 必須先於 final hero guard �
 assert.ok(entry < compact, "歡迎試喝 guard 必須先於卡片瘦身 guard 載入");
 assert.ok(entry < productActions, "歡迎試喝 guard 必須先於產品動作 guard 載入");
 
-console.log("PASS：歡迎卡試喝 guard 載入順序正確，會在其他卡片規則處理後最後固定申請試喝／看產品／幫我推薦。");
+console.log("PASS：歡迎卡試喝 guard 載入順序正確，會在其他卡片規則處理後最後固定申請試喝／看產品／幫我推薦／找客服。");
