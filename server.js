@@ -1730,7 +1730,12 @@ async function handleMessage(event) {
   }
   const supportTopic = /^客服｜(商品與用法|價格與優惠|訂單與配送|商家合作)$/.exec(text);
   const serviceReply = serviceInquiryReply(text);
-  if (serviceReply) return reply(event.replyToken, textMsg(serviceReply));
+  if (serviceReply) return reply(event.replyToken, flexCard("仙加味｜門市與商品諮詢", serviceReply, [
+    {label:"看產品",text:"看產品"},
+    {label:"訂購與試喝",text:"訂購與試喝"},
+    {label:"常見問題",text:"常見問題"},
+    {label:"找客服",text:"找客服"},
+  ]));
 
   // Acknowledgements and small talk are not product inquiries. Let the owner
   // continue the conversation without repeating the full welcome/product menu.
@@ -2525,14 +2530,14 @@ async function handleMessage(event) {
   if (/到貨|現貨|上架|可以買|能買|開放下單|何時出貨|出貨時間|盒子|盒裝/.test(text)) {
     return reply(
       event.replyToken,
-      textMsg(`${MIXED_ORDER_NOTICE}\n\n可先選擇產品與數量完成訂購安排；實際出貨時間、配送方式與優惠由客服再協助確認。`, mainQuick())
+      choiceCard("仙加味｜供貨與訂購", `${MIXED_ORDER_NOTICE}\n\n可先選擇產品與數量完成訂購安排；實際出貨時間、配送方式與優惠由客服再協助確認。`, mainQuick())
     );
   }
 
   // Free deterministic FAQ: answer only specifically matched, reviewed facts.
   // Place after safety/checkout/price/stock/customer contact routes.
   const approvedFaq = matchApprovedFaq(text);
-  if (approvedFaq) return reply(event.replyToken, textMsg(approvedFaq.text, mainQuick()));
+  if (approvedFaq) return reply(event.replyToken, choiceCard("仙加味｜常見問題", approvedFaq.text, mainQuick()));
 
   const product = detectProduct(text);
   if (product) {
