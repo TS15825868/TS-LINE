@@ -16,10 +16,10 @@ const welcome = {
 guard.walk(welcome);
 const bubble = welcome.contents;
 const buttons = bubble.footer.contents;
-assert.deepEqual(buttons.map((item) => item.action.label), ["申請試喝", "看產品", "幫我推薦", "找客服"]);
+assert.deepEqual(buttons.map((item) => item.action.label), ["申請試喝", "看產品", "幫我推薦", "搜尋商品與問答", "找客服"]);
 assert.equal(buttons[0].style, "primary");
 assert.equal(buttons[0].color, "#7B1E1E");
-assert.equal(buttons.length, 4);
+assert.equal(buttons.length, 5);
 assert.ok(buttons.every(item => item.action.type === "message"));
 assert.equal(buttons[3].style, "secondary");
 assert.equal(bubble.hero?.url, guard.FORMAL_WELCOME_HERO_URL);
@@ -33,7 +33,7 @@ assert.equal(bodyTexts[1], guard.FORMAL_WELCOME_DESCRIPTION);
 assert.doesNotMatch(bodyTexts.join("\n"), /5\s*[～~〜－-]\s*7/);
 assert.match(bodyTexts[1], /「申請試喝」先看內容、運費與申請條件/);
 assert.match(bodyTexts[1], /點「找客服」，選擇想詢問的項目/);
-assert.deepEqual(buttons.map((item) => item.action.text), ["申請試喝", "看產品", "幫我推薦", "找客服"]);
+assert.deepEqual(buttons.map((item) => item.action.text), ["申請試喝", "看產品", "幫我推薦", "搜尋商品與問答", "找客服"]);
 
 const normal = {
   type: "flex",
@@ -49,7 +49,7 @@ const before = JSON.stringify(normal);
 guard.walk(normal);
 assert.equal(JSON.stringify(normal), before);
 
-console.log("PASS：歡迎卡使用 2026-08-24 正式歡迎 Hero，四入口維持正常；非歡迎卡不受影響。");
+console.log("PASS：歡迎卡使用 2026-08-24 正式歡迎 Hero，五入口維持正常；非歡迎卡不受影響。");
 
 // Capture the actual outbound replyMessage wrapper without an API call.
 const vm = require("node:vm");
@@ -66,10 +66,10 @@ vm.runInNewContext(fs.readFileSync(require.resolve("./line-entry-trial-guard"), 
   }
 });
 const outbound = JSON.parse(JSON.stringify(welcome));
-outbound.contents.footer.contents.pop(); // simulate an outer guard that removed the fourth action
+outbound.contents.footer.contents.pop(); // simulate an outer guard that removed the final action
 assert.equal(new CapturingClient().replyMessage({replyToken:"offline",messages:[outbound]}), "synthetic-ack");
 const sent = captured.messages[0].contents;
-assert.deepEqual(Array.from(sent.footer.contents, item => item.action.text), ["申請試喝","看產品","幫我推薦","找客服"]);
+assert.deepEqual(Array.from(sent.footer.contents, item => item.action.text), ["申請試喝","看產品","幫我推薦","搜尋商品與問答","找客服"]);
 assert.match(sent.body.contents[1].text, /點「找客服」/);
 assert.equal(sent.hero.url, guard.FORMAL_WELCOME_HERO_URL);
 console.log("PASS final outbound payload restores the visible human-support entry without sending a LINE message");

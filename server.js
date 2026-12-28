@@ -874,6 +874,7 @@ function mascotWelcomeReply() {
       [
         { label: "看產品", text: "看產品" },
         { label: "幫我推薦", text: "幫我推薦" },
+        { label: "搜尋商品與問答", text: "搜尋商品與問答" },
         { label: "人工客服", text: "我要人工客服" },
       ]
     ),
@@ -1203,7 +1204,7 @@ function faqAnswerReply(query) {
 }
 
 function faqReply() {
-  return {
+  const menu = {
     type: "flex",
     altText: "仙加味常見問題",
     contents: mascotBubble(
@@ -1219,6 +1220,9 @@ function faqReply() {
       "faq"
     ),
   };
+  // Keep the existing five actions; the persistent search entry is the sixth.
+  menu.contents.footer.contents.push({type:"button",height:"sm",style:"secondary",action:buttonAction({label:"搜尋商品與問答",text:"搜尋商品與問答"})});
+  return menu;
 }
 
 function detectProduct(text) {
@@ -1799,6 +1803,54 @@ function productFollowupCard(intent,product) {
     {label:"人工客服",text:"我要人工客服"}]);
 }
 
+// A read-only, bounded search of existing approved products and navigation categories.
+// The search query is not stored, echoed, or sent to another service.
+function urgentCustomerReply(){
+  return textMsg("若您現在出現胸痛、呼吸困難、意識不清、大量出血或其他急迫危險狀況，請立即撥打 119 或前往急診，不要等待 LINE 訊息回覆。",
+    [{ label: "中醫師諮詢", text: "醫師諮詢" }, { label: "人工客服", text: "我要人工客服" }]);
+}
+function customerSearchRequest(value){
+  const text=String(value||"").normalize("NFKC").trim().replace(/[。！？!?]+$/u,"");
+  if(/^(?:搜尋商品與問答|搜尋商品|搜尋問答|搜尋|查找商品|找商品|商品快選)$/u.test(text))return {query:""};
+  const query=/^(?:搜尋商品|搜尋問答|搜尋|查找商品)(?:[\s:｜|]*)(.*)$/u.exec(text);
+  if(query)return {query:query[1].trim().slice(0,80)};
+  // These exact short fragments are not complete product names.
+  if(/^(?:龜鹿|龟鹿|鹿茸|鹿容|丹參|珍寶)$/u.test(text))return {query:text};
+  return null;
+}
+function customerSearchReply(request){
+  const query=String(request?.query||"").trim();
+  const navigation=[{label:"看全部商品",text:"看產品"},{label:"再搜尋",text:"搜尋商品與問答"},{label:"找客服",text:"找客服"}];
+  if(!query)return choiceCard("仙加味｜搜尋商品與問答","直接點選下方項目，或輸入「搜尋 龜鹿」「搜尋 保存」「搜尋 價格」等關鍵字。不必輸入完整句子。",[
+    {label:"看全部商品",text:"看產品"},{label:"商品怎麼選",text:"幫我推薦"},{label:"常見問題",text:"常見問題"},{label:"價格、訂購與試喝",text:"訂購與試喝"},{label:"找客服",text:"找客服"}]);
+  const norm=value=>String(value||"").normalize("NFKC").toLowerCase().replace(/[\s、，,。:：／/()（）-]/gu,"").replace(/龟鹿/g,"龜鹿").replace(/鹿容/g,"鹿茸").replace(/龜鹿高/g,"龜鹿膏").replace(/成份/g,"成分");
+  const keyword=norm(query);
+  if(!keyword)return choiceCard("仙加味｜搜尋商品與問答","請輸入商品名稱或關鍵字，例如「搜尋 龜鹿」。",navigation);
+  const matches=terms=>terms.some(term=>{const t=norm(term);return t&&(t.includes(keyword)||(t.length>=2&&keyword.includes(t)));});
+  const ownAliases={"guilu-gao":["龜鹿膏"],"guilu-drink-30":["龜鹿飲","30cc","玻璃罐","玻璃瓶"],"guilu-drink-180":["龜鹿飲","180cc","鋁袋"],"luerong-fen":["鹿茸","鹿茸粉"]};
+  const own=DATA.products.filter(product=>product?.id&&product?.name);
+  const actions=[];
+  for(const p of own)if(matches([p.name,p.displayName,p.spec,p.size,...(ownAliases[p.id]||[]),...(Array.isArray(p.ingredients)?p.ingredients:[])]))actions.push({label:String(p.displayName||p.name).slice(0,20),text:"產品詳情｜"+p.id});
+  const coreIds=new Set(own.map(p=>p.id));
+  for(const p of publicCatalog.current())if(!coreIds.has(p.id)&&matches([p.name,p.specification]))actions.push({label:String(p.name).slice(0,20),text:"詢問商品｜"+p.id});
+  const topics=[
+    ["商品怎麼選","幫我推薦",["怎麼選","選","推薦","比較","差別","規格"]],
+    ["查看食用方式","怎麼吃",["吃","食用","喝","用","沖泡","份量"]],
+    ["查看成分","成分",["成分","原料","配方"]],
+    ["保存方式","保存",["保存","冷藏","開封"]],
+    ["料理搭配","怎麼煮",["料理","煮","燉","湯"]],
+    ["價格與優惠","FAQ｜價格與優惠",["錢","價","價格","優惠","多少錢","售價"]],
+    ["配送與付款","FAQ｜配送與付款",["寄","配送","物流","運費","出貨","付款"]],
+    ["試喝與訂購","訂購與試喝",["試喝","試飲","買","訂購","下單"]],
+    ["訂單與售後","客服｜訂單與配送",["訂單","售後","退款","退貨","換貨"]],
+  ];
+  for(const [label,text,terms] of topics)if(matches(terms))actions.push({label,text});
+  const selected=actions.slice(0,6);
+  return choiceCard(selected.length?"仙加味｜搜尋結果":"仙加味｜暫無相符項目",selected.length
+    ?"點選最接近的項目即可查看。若不確定，可以再搜尋或找人工客服。"
+    :"找不到相符項目，可嘗試短一點的關鍵字（例如：龜鹿、保存、價格），或直接找人工客服。",[...selected,...navigation]);
+}
+
 async function handleMessage(event) {
   if (event.message.type !== "text") {
     // Photos and other media are often sent for a human to review. Do not spam
@@ -1831,6 +1883,7 @@ async function handleMessage(event) {
   // Any new topic, form, or menu invalidates the old conversational product.
   // Only a short, exact follow-up may retain it.
   const followup = shortProductFollowup(text);
+  const searchRequest = customerSearchRequest(text);
   if (!followup || state.checkout || state.businessInquiry || state.merchantOrderInquiry ||
       state.merchantQuickOrder || state.consumerCustomQuantityId || state.humanSupportPaused) clearProductContext(state);
   // Selecting another menu abandons only the unfinished custom quantity.
@@ -1927,7 +1980,8 @@ async function handleMessage(event) {
   // Short questions and old question buttons must not become a name, address,
   // merchant detail, quantity or order confirmation in an active form.
   const questionAction = /^商品問答｜([a-z0-9_-]+)｜(price|use|ingredients|storage|shipping|recipe|buy)$/u.exec(text);
-  if ((followup || questionAction || isShortServiceHint(text)) && (supportResume || state.consumerCustomQuantityId)) {
+  if ((followup || questionAction || searchRequest || isShortServiceHint(text)) && (supportResume || state.consumerCustomQuantityId)) {
+    if(searchRequest && isEmergencyHealthQuestion(text)) return reply(event.replyToken,urgentCustomerReply());
     const hold=trialCheckoutHold(state);
     if(hold) return reply(event.replyToken,trialCheckoutHoldReply(hold));
     if(state.checkout?.sending || state.merchantQuickOrder?.sending) return reply(event.replyToken,textMsg("需求正在確認中，請勿重複送出。"));
@@ -2378,10 +2432,7 @@ async function handleMessage(event) {
   // 優先分流個人健康／藥物問題；不覆蓋一般商品詢價、試喝及配送。
   // 危急症狀不能等待 LINE 醫師諮詢或一般客服訊息。
   if (isEmergencyHealthQuestion(text)) {
-    return reply(event.replyToken, textMsg(
-      "若您現在出現胸痛、呼吸困難、意識不清、大量出血或其他急迫危險狀況，請立即撥打 119 或前往急診，不要等待 LINE 訊息回覆。",
-      [{ label: "中醫師諮詢", text: "醫師諮詢" }, { label: "人工客服", text: "我要人工客服" }]
-    ));
+    return reply(event.replyToken,urgentCustomerReply());
   }
   // 顧客明確要求中醫師資訊時才開啟外部轉介；一般個人健康疑問先留在仙加味人工客服。
   if (isExplicitDoctorReferralRequest(text)) {
@@ -2398,6 +2449,9 @@ async function handleMessage(event) {
     }
     return reply(event.replyToken, healthQuestionIntakeReply());
   }
+
+  // Search runs only after the medical safety and active-form safeguards.
+  if (searchRequest) return reply(event.replyToken,customerSearchReply(searchRequest));
 
   if (text === "移除舊組合" && hasUnavailableCombo(state.cart)) {
     if (state.checkout?.sending) return reply(event.replyToken, textMsg("需求正在送出，請稍候。"));
@@ -2722,6 +2776,7 @@ async function handleMessage(event) {
     return reply(event.replyToken, choiceCard("您好，需要什麼幫忙？", "請點下方按鈕，也可以直接輸入您的問題。", [
       { label: "看商品", text: "看產品" },
       { label: "常見問題", text: "常見問題" },
+      { label: "搜尋商品與問答", text: "搜尋商品與問答" },
       { label: "找客服", text: "人工客服" },
     ]));
   }
