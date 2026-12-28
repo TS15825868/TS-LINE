@@ -201,7 +201,7 @@ const fixtureContext={
 const helperSource=source.slice(source.indexOf("function shortProductFollowup("),source.indexOf("async function handleMessage(event)"));
 const actualContextRoutes=runInNewContext(helperSource+"\n({shortProductFollowup,clearProductContext,rememberProductContext,rememberExplicitProduct,explicitProductQuestion,mixedOrUnspecifiedProduct,productFollowupCard})",fixtureContext);
 const {shortProductFollowup,rememberProductContext,rememberExplicitProduct,clearProductContext,explicitProductQuestion,productFollowupCard,mixedOrUnspecifiedProduct}=actualContextRoutes;
-for(const [q,intent] of [["多少錢","price"],["那怎麼吃呢？","use"],["怎麼煮","recipe"],["它的成分是什麼","ingredients"],["開封後如何保存","storage"],["幾天出貨","shipping"],["這款怎麼買","buy"],["那可以試喝嗎","trial"]]) assert.equal(shortProductFollowup(q),intent,q);
+for(const [q,intent] of [["多少錢","price"],["那怎麼吃呢？","use"],["那個的使用方式","use"],["這個的食用方式","use"],["怎麼煮","recipe"],["它的成分是什麼","ingredients"],["開封後如何保存","storage"],["幾天出貨","shipping"],["這款怎麼買","buy"],["那可以試喝嗎","trial"]]) assert.equal(shortProductFollowup(q),intent,q);
 for(const q of ["價格方案","這款吃了能改善關節嗎","可以保存多久","開封後冰了兩天還能喝嗎","我要退款","幫我推薦","地址","開始結帳","申請試喝","使用方式","看產品","需要退款多少錢","兩罐多少錢"]) assert.equal(shortProductFollowup(q),null,q);
 const state={cart:["unchanged"]};
 rememberProductContext(state,fixtureContext.getProduct("guilu-gao"));

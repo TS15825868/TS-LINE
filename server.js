@@ -1716,7 +1716,8 @@ async function acknowledgeHumanSupport(event, state, text) {
 // The state retains a product ID/time, never the customer's question or personal data.
 function shortProductFollowup(text) {
   const raw=String(text || "").replace(/^(?:請問一下|請問|想問)[，、：:\s]*/u,"").replace(/[\s？?。！!]+$/u, "");
-  const value=raw.replace(/^(?:那(?:這個|這款)?|這個|這款|它)(?:的)?/u, "").replace(/[呢嗎]$/u, "");
+  const value=raw.replace(/^(?:那(?:這個|這款|個|款)?|這個|這款|它)(?:的)?/u, "").replace(/[呢嗎]$/u, "");
+  if(raw!==value && /^(?:那|這個|這款|它)/u.test(raw) && /^(?:使用方式|食用方式)$/.test(value)) return "use";
   const intents={
     price:/^(?:多少錢|價錢|價格|售價)$/,
     use:/^(?:怎麼吃|怎麼喝|怎麼用|如何食用|怎麼泡|怎麼沖泡)$/,
