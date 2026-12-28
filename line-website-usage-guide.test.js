@@ -163,8 +163,8 @@ test("ordinary website FAQ route renders durable card actions and plain-text fal
   const route = source.indexOf("const siteUsage = websiteUsageReply(text);");
   const end = source.indexOf("const websiteIntent = detectWebsiteIntent(text);", route);
   for (const input of ["看成分","查原料","葡萄糖胺","鯊魚軟骨素","料理搭配","龜鹿膏怎麼加湯","二珍寶怎麼加湯","怎麼燉湯","怎麼泡茶","電鍋怎麼用","使用指南","我從官網料理頁進來，想詢問產品料理與沖泡方式。"]) {
-    const body = runInNewContext(source.slice(from, to) + "\n(async function(event,text){" + source.slice(route,end) + "})", {
-      websiteUsageReply, reply: (_token, body) => body,
+    const body = runInNewContext(source.slice(from, to) + source.slice(source.indexOf("function shortProductFollowup("),source.indexOf("async function handleMessage(event)")) + "\n(async function(event,text){const state={};" + source.slice(route,end) + "})", {
+      websiteUsageReply, reply: (_token, body) => body, detectProduct:()=>null,getProduct:()=>null,
     });
     await assertCard(body, input);
   }

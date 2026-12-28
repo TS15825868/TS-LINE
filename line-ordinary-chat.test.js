@@ -180,3 +180,70 @@ const { aliasRoute, stateForTest } = runInNewContext(
   assert.equal(held.checkout.orderId,"FIXTURE");
   console.log("PASS after-sales suspends four active form types and preserves uncertain trial, cart and quantity safety");
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Execute actual bounded product-context helpers using approved catalog
+// fixtures, and actual follow-up routing block with a stub reply (no LINE API).
+const fixtureProducts=Object.entries(require("./line-sales-master.json").products).map(([id,p])=>({...p,id}));
+const fixtureContext={
+ DATA:{products:fixtureProducts},getProduct:id=>fixtureProducts.find(p=>p.id===id),
+ detectProduct:text=>fixtureProducts.find(p=>
+   (p.id==="guilu-gao"&&/龜鹿膏/.test(text)) ||
+   (p.id==="luerong-fen"&&/鹿茸粉/.test(text)) ||
+   (p.id==="guilu-drink-30"&&/30cc/i.test(text)) ||
+   (p.id==="guilu-drink-180"&&/180cc/i.test(text))),
+ productBubble: p=>({type:"product",id:p.id}),usageReply:p=>({type:"usage",id:p.id}),
+ qtyMenu:p=>({type:"quantity-menu",id:p.id}),trialCampaignReply:()=>({type:"trial-menu"}),
+ websiteUsageReply:q=>({text:q,items:[]}),websiteUsageCard:r=>({type:"recipe",result:r}),
+ choiceCard:(title,body,buttons)=>({type:"choice",title,body,buttons}),absoluteUrl:path=>path,
+ orderNoticeForProduct:p=>p.fulfillmentNotice,reply:(_token,payload)=>payload,
+ productMenuReply:()=>({type:"products"}),Date
+};
+const helperSource=source.slice(source.indexOf("function shortProductFollowup("),source.indexOf("async function handleMessage(event)"));
+const actualContextRoutes=runInNewContext(helperSource+"\n({shortProductFollowup,clearProductContext,rememberProductContext,rememberExplicitProduct,explicitProductQuestion,mixedOrUnspecifiedProduct,productFollowupCard})",fixtureContext);
+const {shortProductFollowup,rememberProductContext,rememberExplicitProduct,clearProductContext,explicitProductQuestion,productFollowupCard,mixedOrUnspecifiedProduct}=actualContextRoutes;
+for(const [q,intent] of [["多少錢","price"],["那怎麼吃呢？","use"],["那個的使用方式","use"],["這個的食用方式","use"],["怎麼煮","recipe"],["它的成分是什麼","ingredients"],["開封後如何保存","storage"],["幾天出貨","shipping"],["這款怎麼買","buy"],["那可以試喝嗎","trial"]]) assert.equal(shortProductFollowup(q),intent,q);
+for(const q of ["價格方案","這款吃了能改善關節嗎","可以保存多久","開封後冰了兩天還能喝嗎","我要退款","幫我推薦","地址","開始結帳","申請試喝","使用方式","看產品","需要退款多少錢","兩罐多少錢"]) assert.equal(shortProductFollowup(q),null,q);
+const state={cart:["unchanged"]};
+rememberProductContext(state,fixtureContext.getProduct("guilu-gao"));
+assert.equal(state.lastProductId,"guilu-gao");
+assert.equal(productFollowupCard("use",fixtureContext.getProduct(state.lastProductId)).id,"guilu-gao");
+assert.match(productFollowupCard("ingredients",fixtureContext.getProduct(state.lastProductId)).body,/鹿角萃取物/);
+assert.match(productFollowupCard("storage",fixtureContext.getProduct(state.lastProductId)).body,/開封後密封冷藏/);
+assert.equal(productFollowupCard("recipe",fixtureContext.getProduct(state.lastProductId)).type,"recipe");
+assert.equal(productFollowupCard("buy",fixtureContext.getProduct(state.lastProductId)).type,"quantity-menu");
+assert.equal(productFollowupCard("trial",fixtureContext.getProduct(state.lastProductId)).type,"trial-menu");
+clearProductContext(state);
+assert.equal(state.lastProductId,undefined);assert.deepEqual(state.cart,["unchanged"]);
+rememberExplicitProduct(state,"180cc怎麼喝");
+assert.equal(state.lastProductId,"guilu-drink-180");
+assert.match(productFollowupCard("shipping",fixtureContext.getProduct(state.lastProductId)).body,/5～7/);
+assert.doesNotMatch(productFollowupCard("shipping",fixtureContext.getProduct("guilu-gao")).body,/5～7/);
+assert.equal(explicitProductQuestion("請問 龜鹿高怎麼煮？").product.id,"guilu-gao");
+assert.equal(explicitProductQuestion("龜鹿飲180毫升怎麼保存").product.id,"guilu-drink-180");
+for(const q of ["龜鹿飲","龜鹿膏跟鹿茸粉怎麼喝","龜鹿膏跟龜鹿飲","龜鹿膏和四珍寶","30cc和180cc"])assert.equal(mixedOrUnspecifiedProduct(q),true,q);
+for(const q of ["龜鹿膏今天不舒服怎麼吃","龜鹿膏過期還可以吃","龜鹿飲怎麼喝","龜鹿膏跟鹿茸粉怎麼喝","四珍寶怎麼吃"])assert.equal(explicitProductQuestion(q),null,q);
+const contextualBlock=message.slice(message.indexOf("  // Resolve a short contextual question"), message.indexOf('  if (/^(價格方案'));
+const contextual=runInNewContext(helperSource+"\n(async (event,state,text)=>{const followup=shortProductFollowup(text);"+contextualBlock+"\nreturn null;})",fixtureContext);
+(async()=>{
+ const event={replyToken:"fixture"};const current={cart:[],lastProductId:"guilu-gao",lastProductAt:Date.now()};
+ assert.equal((await contextual(event,current,"多少錢")).contents.id,"guilu-gao");
+ assert.equal((await contextual(event,current,"怎麼吃")).id,"guilu-gao");
+ assert.equal((await contextual(event,current,"怎麼買")).type,"quantity-menu");
+ const expired={...current,lastProductAt:Date.now()-31*60*1000};
+ assert.equal((await contextual(event,expired,"怎麼吃")).title,"您想了解哪款商品？");
+ assert.equal(await contextual(event,expired,"多少錢"),null); // existing all-price card path
+ for(const name of ["checkout","businessInquiry","merchantOrderInquiry","merchantQuickOrder","consumerCustomQuantityId"]) {
+   assert.equal(await contextual(event,{...current,[name]:{fixture:true}},"怎麼吃"),null,name);
+ }
+ assert.equal((await contextual(event,{},"可以試喝嗎")).type,"trial-menu");
+ assert.equal((await contextual(event,{},"怎麼買")).type,"products");
+ assert.deepEqual(current.cart,[]);
+ assert.ok(message.indexOf("if (isSensitiveHealthQuestion(text))")<message.indexOf(contextualBlock));
+ assert.ok(message.indexOf("if (state.checkout) return continueCheckout")<message.indexOf(contextualBlock));
+ assert.match(message,/productDetailMatch[\s\S]{0,450}rememberProductContext/);
+ assert.match(message,/usageMatch[\s\S]{0,450}rememberProductContext/);
+ assert.match(message,/if \(approvedFaq\)[\s\S]{0,100}rememberExplicitProduct/);
+ assert.match(message,/if \(text === "訂購與試喝"\) return reply\(event.replyToken, purchaseServiceReply\(state\)\)/);
+ assert.match(message,/if \(\/\^\(申請試喝\|我要試喝\|試喝\|試喝組\|龜鹿飲試喝\)\$\/.test\(text\)\) \{\s*return reply\(event.replyToken, trialCampaignReply\(\)\)/);
+ console.log("PASS bounded context: own products, short follow-ups, ambiguity, expired session, trial/ordering menus and active-form protection");
+})().catch(e=>{console.error(e);process.exitCode=1});

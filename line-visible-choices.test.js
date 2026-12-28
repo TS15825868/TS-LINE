@@ -251,7 +251,7 @@ test("ordinary service, stock and approved FAQ replies expose persistent card ch
     assert.equal(card.contents.body.contents[0].text,"仙加味｜門市與商品諮詢");
   }
   assert.equal(await early(event,"您好"),null);
-  const late=vm.runInNewContext(helpers+"\n(async function(event,text){"+
+  const late=vm.runInNewContext(helpers+slice("function shortProductFollowup(","async function handleMessage(event)")+"\n(async function(event,text){const state={};"+
     slice("  if (/到貨|現貨|上架|可以買|能買|開放下單|何時出貨|出貨時間|盒子|盒裝/.test(text))","  const product = detectProduct(text);")+
     "return null;})",{...local, mainQuick: undefined});
   const expected=["申請試喝","看產品","幫我推薦","怎麼使用","常見問題","查看購買清單","我要人工客服"];

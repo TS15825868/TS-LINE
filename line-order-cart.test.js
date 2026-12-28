@@ -30,7 +30,7 @@ console.log("PASS retired combo held; active cart product pricing preserved");
  const qtyEnd = source.indexOf("  const qtyMatch = text.match(", qtyBegin);
  assert.ok(begin >= 0 && end > begin && qtyBegin > end && qtyEnd > qtyBegin);
  const dispatch = new Function("getState","getProduct","event","text","orderUnit","reply","choiceCard","textMsg","mainQuick",
-   source.slice(begin,end) + source.slice(qtyBegin,qtyEnd) + "return text;");
+   source.slice(source.indexOf("function shortProductFollowup("),source.indexOf("async function handleMessage(event)")) + source.slice(begin,end) + source.slice(qtyBegin,qtyEnd) + "return text;");
  function run(state, text, product={id:"fixture-old",price:100}){
    return dispatch(()=>state,()=>product,{source:{userId:"fixture"},replyToken:"offline"},text,()=>"件",
      (_token,body)=>body,()=>({prompt:true}),()=>({}),()=>[]);
