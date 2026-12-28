@@ -202,7 +202,7 @@ test("FAQ topics expose usage and return buttons without removing existing actio
     absoluteUrl: path => "https://ts15825868.github.io/xianjiawei/" + path,
   });
   const menu = faq.faqReply();
-  assert.deepEqual(actions(menu), ["FAQ｜商品與規格", "FAQ｜價格與優惠", "FAQ｜配送與付款", "FAQ｜其他品牌商品", "我要人工客服"]);
+  assert.deepEqual(actions(menu), ["FAQ｜商品與規格", "FAQ｜價格與優惠", "FAQ｜配送與付款", "FAQ｜其他品牌商品", "我要人工客服", "搜尋商品與問答"]);
   assert.equal(menu.contents.footer.contents[0].action.label, "商品規格與用法");
   const old = {
     "商品與規格": ["看產品", "使用方式", "丹參茶包系列"],
