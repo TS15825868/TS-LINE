@@ -52,6 +52,13 @@ function matchApprovedFaq(question){
     return approvedAnswer("gift-for-elder");
   if(/官網|網站/.test(text)&&/直接下單|線上結帳|直接購買|線上購買|可以買|能買/.test(text))
     return approvedAnswer("online-purchase");
-  return null;
+  // The existing reviewed brand/manufacturing/package facts have explicit
+  // aliases in our authority. Only these stable facts are eligible for exact
+  // matching here: never broaden the price, trial, products, or health routes.
+  const normalized=text.replace(/[？?。！!，、]+$/u,"");
+  const stable = (knowledge.answers || []).find(item =>
+    ["self-manufacturing","future-products","package-changes","official-source","brand-story","online-purchase"].includes(item.id) &&
+    (item.patterns||[]).some(pattern=>String(pattern).replace(/\s+/gu,"").replace(/[？?。！!，、]+$/u,"")===normalized));
+  return stable ? approvedAnswer(stable.id) : null;
 }
 module.exports={matchApprovedFaq};

@@ -1712,6 +1712,77 @@ async function acknowledgeHumanSupport(event, state, text) {
   return reply(event.replyToken,textMsg("您好，已收到您的訊息，將由專人接續回覆。"));
 }
 
+// Only use a verified single product selection for short follow-up questions.
+// The state retains a product ID/time, never the customer's question or personal data.
+function shortProductFollowup(text) {
+  const raw=String(text || "").replace(/^(?:請問一下|請問|想問)[，、：:\s]*/u,"").replace(/[\s？?。！!]+$/u, "");
+  const value=raw.replace(/^(?:那(?:這個|這款)?|這個|這款|它)(?:的)?/u, "").replace(/[呢嗎]$/u, "");
+  const intents={
+    price:/^(?:多少錢|價錢|價格|售價)$/,
+    use:/^(?:怎麼吃|怎麼喝|怎麼用|如何食用|怎麼泡|怎麼沖泡)$/,
+    ingredients:/^(?:成分|成分是什麼|原料|有什麼成分|有哪些成分)$/,
+    storage:/^(?:怎麼保存|如何保存|保存方式|開封後怎麼保存|開封後如何保存)$/,
+    shipping:/^(?:多久出貨|幾天出貨|何時出貨|出貨要多久)$/,
+    recipe:/^(?:怎麼煮|怎麼入湯|怎麼燉|如何料理|可以煮湯|可以一起煮|能跟湯一起煮)$/,
+    buy:/^(?:怎麼買|如何購買|怎麼訂購|如何訂購)$/,
+    trial:/^(?:可以試喝|能試喝|怎麼申請試喝)$/,
+  };
+  for (const [intent, pattern] of Object.entries(intents)) if(pattern.test(value)) return intent;
+  return null;
+}
+function clearProductContext(state) {
+  delete state.lastProductId;
+  delete state.lastProductAt;
+}
+function rememberProductContext(state, product) {
+  if (!product?.id || !getProduct(product.id)) return clearProductContext(state);
+  state.lastProductId=product.id;
+  state.lastProductAt=Date.now();
+}
+function ownProductMentions(text) {
+  const value=String(text||"");
+  return [/龜鹿膏/,/鹿茸粉/,/30(?:cc|毫升|ml)|玻璃罐|玻璃瓶/i,/180(?:cc|毫升|ml)|鋁袋/i].filter(pattern=>pattern.test(value)).length;
+}
+function mixedOrUnspecifiedProduct(text) {
+  const value=String(text||"");
+  return ownProductMentions(value)>1 ||
+    (/龜鹿飲/.test(value) && !/30(?:cc|毫升|ml)|180(?:cc|毫升|ml)|玻璃罐|玻璃瓶|鋁袋/i.test(value)) ||
+    (ownProductMentions(value)>0 && /四珍寶|二珍寶|參仲四物飲|丹參茶|龜鹿活力飲|龜鹿膠|龜鹿湯塊/.test(value));
+}
+function rememberExplicitProduct(state,text) {
+  if(state.checkout || state.businessInquiry || state.merchantOrderInquiry ||
+     state.merchantQuickOrder || state.consumerCustomQuantityId || state.humanSupportPaused) return;
+  if(ownProductMentions(text)===1&&!mixedOrUnspecifiedProduct(text)) rememberProductContext(state,detectProduct(text));
+}
+function explicitProductQuestion(text) {
+  const q=String(text||"").replace(/^(?:請問|想請問)[，、：:\s]*/u,"").replace(/\s+/gu,"")
+    .replace(/^龟鹿/u,"龜鹿").replace(/^龜鹿高/u,"龜鹿膏").replace(/^鹿容粉/u,"鹿茸粉");
+  const match=/^(龜鹿膏|鹿茸粉|龜鹿飲(?:30cc|180cc|30毫升|180毫升)(?:玻璃罐|鋁袋)?|30cc|180cc)(.*)$/iu.exec(q);
+  if(!match || !match[2] || mixedOrUnspecifiedProduct(q)) return null;
+  const intent=shortProductFollowup(match[2]);
+  const selected=detectProduct(match[1].replace(/30毫升/u,"30cc").replace(/180毫升/u,"180cc").toLowerCase());
+  return selected&&intent ? {intent,product:selected} : null;
+}
+function productFollowupCard(intent,product) {
+  if(intent==="price") return {type:"flex",altText:product.displayName,contents:productBubble(product)};
+  if(intent==="use") return usageReply(product);
+  if(intent==="buy") return qtyMenu(product); // read-only selection, not a cart write or order.
+  if(intent==="trial") return trialCampaignReply(); // existing offer and eligibility flow only.
+  if(intent==="recipe") {
+    const result=product.id==="guilu-gao" ? websiteUsageReply("龜鹿膏可以跟湯一起煮嗎") : null;
+    if(result) return websiteUsageCard(result);
+    return choiceCard(product.displayName+"｜料理與使用","各商品用法不同，請先看原本核准使用方式或官網家常食譜，不將其他商品用量套用到這款。",[
+      {label:"看商品用法",text:"使用方式｜"+product.id},{label:"家常料理",uri:absoluteUrl("recipes.html")},{label:"人工客服",text:"我要人工客服"}]);
+  }
+  const detail=intent==="ingredients" ? (product.ingredients || []).join("、") :
+    intent==="storage" ? (product.storage || []).join("。") : orderNoticeForProduct(product);
+  const title={ingredients:"成分",storage:"保存方式",shipping:"出貨方式"}[intent];
+  return choiceCard(product.displayName+"｜"+title,(detail||"目前詳細資訊請以商品包裝或客服確認為準。")+
+    (intent==="storage"?"。保存期限依包裝實際標示；無法由此判斷個別商品是否仍適合食用。":""),[
+    {label:"看商品用法",text:"使用方式｜"+product.id},{label:"查看商品",text:"產品詳情｜"+product.id},
+    {label:"人工客服",text:"我要人工客服"}]);
+}
+
 async function handleMessage(event) {
   if (event.message.type !== "text") {
     // Photos and other media are often sent for a human to review. Do not spam
@@ -1741,6 +1812,11 @@ async function handleMessage(event) {
   // continue the conversation without repeating the full welcome/product menu.
   if (/^(?:謝謝|謝謝你|感謝|感謝你|多謝|不客氣|辛苦了|好的|好喔|好哦|收到|了解|嗯嗯|哈哈|哈哈哈|掰掰|再見|晚安|早安)[！!。．~～\s]*$/.test(text)) return true;
   const state = getState(event.source.userId);
+  // Any new topic, form, or menu invalidates the old conversational product.
+  // Only a short, exact follow-up may retain it.
+  const followup = shortProductFollowup(text);
+  if (!followup || state.checkout || state.businessInquiry || state.merchantOrderInquiry ||
+      state.merchantQuickOrder || state.consumerCustomQuantityId || state.humanSupportPaused) clearProductContext(state);
   // Selecting another menu abandons only the unfinished custom quantity.
   // Never let a later bare number silently act on a product the user left.
   if (state.consumerCustomQuantityId &&
@@ -2250,6 +2326,7 @@ async function handleMessage(event) {
   const productDetailMatch = text.match(/^產品詳情｜([^｜]+)$/);
   if (productDetailMatch) {
     const product = getProduct(productDetailMatch[1]);
+    if (!state.checkout && !state.businessInquiry && !state.merchantOrderInquiry && !state.merchantQuickOrder && !state.consumerCustomQuantityId) rememberProductContext(state, product);
     return reply(event.replyToken, product ? { type: "flex", altText: product.displayName, contents: productBubble(product) } : productMenuReply());
   }
 
@@ -2441,6 +2518,7 @@ async function handleMessage(event) {
   const usageMatch = text.match(/^使用方式｜([^｜]+)$/);
   if (usageMatch) {
     const product = getProduct(usageMatch[1]);
+    if (!state.checkout && !state.businessInquiry && !state.merchantOrderInquiry && !state.merchantQuickOrder && !state.consumerCustomQuantityId) rememberProductContext(state, product);
     return reply(event.replyToken, product ? usageReply(product) : usageChooserReply());
   }
 
@@ -2453,13 +2531,23 @@ async function handleMessage(event) {
     return reply(event.replyToken, productMenuReply());
   }
 
-  // Resolve only explicit singular follow-up questions, never guess a product.
-  const followup = text.match(/^(?:那|這個|它)(?:個)?(?:的)?(多少錢|價格|售價|怎麼用|怎麼吃|使用方式|食用方式)[？?。！!]*$/);
-  if (followup && !state.businessInquiry && !state.merchantOrderInquiry && !state.merchantQuickOrder &&
+  // Resolve a short contextual question only after the form and safety routes.
+  if (followup && !state.checkout && !state.businessInquiry && !state.merchantOrderInquiry &&
+      !state.merchantQuickOrder && !state.consumerCustomQuantityId &&
       state.lastProductId && Date.now()-state.lastProductAt < 30*60*1000) {
     const recent = getProduct(state.lastProductId);
-    if (recent) return reply(event.replyToken, /怎麼用|怎麼吃|使用方式|食用方式/.test(followup[1])
-      ? usageReply(recent) : {type:"flex",altText:recent.displayName,contents:productBubble(recent)});
+    if (recent) return reply(event.replyToken, productFollowupCard(followup,recent));
+  }
+  // A missing or expired selection is not an invitation to guess.
+  if (followup && !state.checkout && !state.businessInquiry && !state.merchantOrderInquiry &&
+      !state.merchantQuickOrder && !state.consumerCustomQuantityId) {
+    if(followup==="trial") return reply(event.replyToken,trialCampaignReply());
+    if(followup==="buy") return reply(event.replyToken,productMenuReply());
+    if(!/^(價格|售價|價錢|多少錢)$/.test(text)) {
+      return reply(event.replyToken,choiceCard("您想了解哪款商品？","各款商品的成分、規格、用法及出貨方式不同，請先點選品項，再詢問您的問題。",[
+        ...DATA.products.slice(0,8).map(p=>({label:String(p.displayName||p.name).slice(0,20),text:"產品詳情｜"+p.id})),
+        {label:"其他商品",text:"看產品"},{label:"人工客服",text:"我要人工客服"}]));
+    }
   }
   if (/^(價格方案|價格|售價|價錢|多少錢|優惠)$/.test(text)) {
     return reply(event.replyToken, priceCarousel());
@@ -2509,8 +2597,19 @@ async function handleMessage(event) {
     });
   }
 
+  if (!state.checkout && !state.businessInquiry && !state.merchantOrderInquiry && !state.merchantQuickOrder && !state.consumerCustomQuantityId) {
+    const explicitQuestion=explicitProductQuestion(text);
+    if(explicitQuestion){
+      rememberProductContext(state,explicitQuestion.product);
+      return reply(event.replyToken,productFollowupCard(explicitQuestion.intent,explicitQuestion.product));
+    }
+  }
+
   const siteUsage = websiteUsageReply(text);
-  if (siteUsage) return reply(event.replyToken, websiteUsageCard(siteUsage));
+  if (siteUsage) {
+    rememberExplicitProduct(state,text);
+    return reply(event.replyToken, websiteUsageCard(siteUsage));
+  }
 
   const websiteIntent = detectWebsiteIntent(text);
   if (websiteIntent === "trial") return reply(event.replyToken, trialCampaignReply());
@@ -2555,12 +2654,22 @@ async function handleMessage(event) {
   // Free deterministic FAQ: answer only specifically matched, reviewed facts.
   // Place after safety/checkout/price/stock/customer contact routes.
   const approvedFaq = matchApprovedFaq(text);
-  if (approvedFaq) return reply(event.replyToken, choiceCard("仙加味｜常見問題", approvedFaq.text, mainQuick()));
+  if (approvedFaq) {
+    rememberExplicitProduct(state,text);
+    return reply(event.replyToken, choiceCard("仙加味｜常見問題", approvedFaq.text, mainQuick()));
+  }
+
+  if (mixedOrUnspecifiedProduct(text)) {
+    clearProductContext(state);
+    return reply(event.replyToken,choiceCard("您想了解哪款商品？","目前無法從問題判定單一品項，請先選擇商品，不同規格不互相套用。",[
+      ...DATA.products.slice(0,8).map(p=>({label:String(p.displayName||p.name).slice(0,20),text:"產品詳情｜"+p.id})),
+      {label:"其他商品",text:"看產品"},{label:"人工客服",text:"我要人工客服"}]));
+  }
 
   const product = detectProduct(text);
   if (product) {
     // Do not carry ambiguous multi-product comparisons into later questions.
-    const mentions = [ /龜鹿膏/, /鹿茸粉/, /30cc|玻璃罐|玻璃瓶/, /180cc|鋁袋/ ].filter(pattern=>pattern.test(text)).length;
+    const mentions = ownProductMentions(text);
     state.lastProductId = mentions === 1 ? product.id : null;
     state.lastProductAt = Date.now();
     if (/怎麼用|使用方式|食用方式|成分/.test(text)) return reply(event.replyToken, usageReply(product));
