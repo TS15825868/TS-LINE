@@ -1719,17 +1719,22 @@ function shortProductFollowup(text) {
   const value=raw.replace(/^(?:那(?:這個|這款|個|款)?|這個|這款|它)(?:的)?/u, "").replace(/[呢嗎]$/u, "");
   if(raw!==value && /^(?:那|這個|這款|它)/u.test(raw) && /^(?:使用方式|食用方式)$/.test(value)) return "use";
   const intents={
-    price:/^(?:多少錢|價錢|價格|售價)$/,
-    use:/^(?:怎麼吃|怎麼喝|怎麼用|如何食用|怎麼泡|怎麼沖泡)$/,
-    ingredients:/^(?:成分|成分是什麼|原料|有什麼成分|有哪些成分)$/,
-    storage:/^(?:怎麼保存|如何保存|保存方式|開封後怎麼保存|開封後如何保存)$/,
+    price:/^(?:錢|多少錢|價錢|價格|售價)$/,
+    use:/^(?:吃|喝|用|泡|吃多少|喝多少|用多少|份量|用量|怎麼吃|怎麼喝|怎麼用|如何食用|怎麼泡|怎麼沖泡)$/,
+    ingredients:/^(?:成[分份]|成[分份]是什麼|原料|有什麼成[分份]|有哪些成[分份])$/,
+    storage:/^(?:保存|怎麼保存|如何保存|保存方式|開封後怎麼保存|開封後如何保存)$/,
     shipping:/^(?:多久出貨|幾天出貨|何時出貨|出貨要多久)$/,
-    recipe:/^(?:怎麼煮|怎麼入湯|怎麼燉|如何料理|可以煮湯|可以一起煮|能跟湯一起煮)$/,
-    buy:/^(?:怎麼買|如何購買|怎麼訂購|如何訂購)$/,
+    delivery:/^(?:寄|寄送|怎麼寄|運費|配送)$/,
+    recipe:/^(?:煮|燉|怎麼煮|怎麼入湯|怎麼燉|如何料理|可以煮湯|可以一起煮|能跟湯一起煮)$/,
+    buy:/^(?:買|訂購|怎麼買|如何購買|怎麼訂購|如何訂購)$/,
+    amount:/^(?:多少|幾多)$/,
     trial:/^(?:可以試喝|能試喝|怎麼申請試喝)$/,
   };
   for (const [intent, pattern] of Object.entries(intents)) if(pattern.test(value)) return intent;
   return null;
+}
+function isShortServiceHint(text) {
+  return /^(?:問|問一下|想問|請問|有問題|問題|想詢問|可以嗎|能不能|有嗎|如何|怎樣|什麼|怎麼|[？?]+)[！!。？?\s]*$/u.test(String(text||""));
 }
 function clearProductContext(state) {
   delete state.lastProductId;
@@ -1764,7 +1769,17 @@ function explicitProductQuestion(text) {
   const selected=detectProduct(match[1].replace(/30毫升/u,"30cc").replace(/180毫升/u,"180cc").toLowerCase());
   return selected&&intent ? {intent,product:selected} : null;
 }
+function amountChoiceCard(product) {
+  return choiceCard((product?product.displayName+"｜":"")+"您想問哪一種？","請點選想了解的內容：價格或建議食用份量。",[
+    {label:"看價格",text:"價格"},{label:"看食用份量",text:"怎麼吃"},{label:"找客服",text:"找客服"}]);
+}
+function deliveryChoiceCard(product) {
+  return choiceCard((product?product.displayName+"｜":"")+"您想了解寄送哪一項？","請選擇配送、付款或出貨時間。實際運費與到貨時間由客服依訂單確認。",[
+    {label:"配送與付款",text:"配送付款"},{label:"了解出貨時間",text:"多久出貨"},{label:"找客服",text:"找客服"}]);
+}
 function productFollowupCard(intent,product) {
+  if(intent==="amount") return amountChoiceCard(product);
+  if(intent==="delivery") return deliveryChoiceCard(product);
   if(intent==="price") return {type:"flex",altText:product.displayName,contents:productBubble(product)};
   if(intent==="use") return usageReply(product);
   if(intent==="buy") return qtyMenu(product); // read-only selection, not a cart write or order.
@@ -1908,6 +1923,25 @@ async function handleMessage(event) {
         ]));
     }
     return acknowledgeHumanSupport(event, state, text);
+  }
+  // Short questions and old question buttons must not become a name, address,
+  // merchant detail, quantity or order confirmation in an active form.
+  const questionAction = /^商品問答｜([a-z0-9_-]+)｜(price|use|ingredients|storage|shipping|recipe|buy)$/u.exec(text);
+  if ((followup || questionAction || isShortServiceHint(text)) && (supportResume || state.consumerCustomQuantityId)) {
+    const hold=trialCheckoutHold(state);
+    if(hold) return reply(event.replyToken,trialCheckoutHoldReply(hold));
+    if(state.checkout?.sending || state.merchantQuickOrder?.sending) return reply(event.replyToken,textMsg("需求正在確認中，請勿重複送出。"));
+    const resume=supportResume || {label:"返回數量選單",text:"選擇數量｜"+state.consumerCustomQuantityId,cancel:"取消自訂數量"};
+    return reply(event.replyToken,choiceCard("目前仍在填寫資料","原資料已保留。若要繼續請點選下方按鈕；其他問題可先找客服。",[
+      {label:resume.label,text:resume.text},{label:"找客服",text:"找客服"},{label:"取消這次填寫",text:resume.cancel}]));
+  }
+  if(questionAction) {
+    const product=getProduct(questionAction[1]);
+    if(product) {
+      rememberProductContext(state,product);
+      return reply(event.replyToken,productFollowupCard(questionAction[2],product));
+    }
+    return reply(event.replyToken,productMenuReply());
   }
   // Exact recipe shortcuts are read-only even while a form is waiting for free text.
   // Match no mixed order/health requests; normal form and safety handling stay intact.
@@ -2542,11 +2576,13 @@ async function handleMessage(event) {
   // A missing or expired selection is not an invitation to guess.
   if (followup && !state.checkout && !state.businessInquiry && !state.merchantOrderInquiry &&
       !state.merchantQuickOrder && !state.consumerCustomQuantityId) {
+    if(followup==="amount") return reply(event.replyToken,amountChoiceCard(null));
+    if(followup==="delivery") return reply(event.replyToken,deliveryChoiceCard(null));
     if(followup==="trial") return reply(event.replyToken,trialCampaignReply());
     if(followup==="buy") return reply(event.replyToken,productMenuReply());
     if(!/^(價格|售價|價錢|多少錢)$/.test(text)) {
-      return reply(event.replyToken,choiceCard("您想了解哪款商品？","各款商品的成分、規格、用法及出貨方式不同，請先點選品項，再詢問您的問題。",[
-        ...DATA.products.slice(0,8).map(p=>({label:String(p.displayName||p.name).slice(0,20),text:"產品詳情｜"+p.id})),
+      return reply(event.replyToken,choiceCard("您想了解哪款商品？","各款商品的成分、規格、用法及出貨方式不同，點選品項即可查看您剛才詢問的內容。",[
+        ...DATA.products.slice(0,8).map(p=>({label:String(p.displayName||p.name).slice(0,20),text:"商品問答｜"+p.id+"｜"+followup})),
         {label:"其他商品",text:"看產品"},{label:"人工客服",text:"我要人工客服"}]));
     }
   }
@@ -2688,6 +2724,12 @@ async function handleMessage(event) {
       { label: "常見問題", text: "常見問題" },
       { label: "找客服", text: "人工客服" },
     ]));
+  }
+  if (!state.checkout && !state.businessInquiry && !state.merchantOrderInquiry && !state.merchantQuickOrder && !state.consumerCustomQuantityId && !state.humanSupportPaused &&
+      isShortServiceHint(text)) {
+    return reply(event.replyToken,choiceCard("您想了解什麼？","請直接點選項目，不必輸入完整句子。若沒有適合的選項，也可以點選找客服。",[
+      {label:"商品與成分",text:"看產品"},{label:"怎麼選商品",text:"幫我推薦"},{label:"食用與料理",text:"使用方式"},
+      {label:"價格與訂購",text:"訂購與試喝"},{label:"配送與付款",text:"配送付款"},{label:"找客服",text:"找客服"}]));
   }
   if (/[？?]$|請問|想詢問|有消息了嗎|訂單進度|何時到貨|幫忙確認/.test(text)) {
     return acknowledgeHumanSupport(event, state, text);
