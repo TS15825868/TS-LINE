@@ -50,6 +50,7 @@ assert.ok(greetingStart > message.indexOf("if (isAfterSalesSupportRequest(text))
 const help = runInNewContext(
   source.slice(source.indexOf("function buttonAction("), source.indexOf("function mainQuick(")) +
   source.slice(source.indexOf("function choiceCard("), source.indexOf("const checkoutPaymentButtons")) +
+  source.slice(source.indexOf("function isShortServiceHint("),source.indexOf("function clearProductContext(")) +
   "\n(async function(event,state,text){" + message.slice(greetingStart) + ")",
   {
     flexCard: (title, description) => ({ type: "flex", contents: { title, description } }),
@@ -74,6 +75,10 @@ const help = runInNewContext(
   }
   assert.equal(await help({}, {}, "請問龜鹿膏吃了會怎樣？"), "human");
   assert.equal(await help({}, {}, "謝謝"), true);
+  assert.equal((await help({}, {}, "問一下")).contents.footer.contents.length,6);
+  assert.equal((await help({}, {}, "可以嗎？")).contents.footer.contents.length,6);
+  assert.equal(await help({}, {checkout:{}}, "問一下"),true);
+  assert.equal(await help({}, {}, "哈"),true);
   console.log("PASS help greetings show visible actions and text fallback only");
 })().catch(error => { console.error(error); process.exitCode = 1; });
 
@@ -100,7 +105,11 @@ const { aliasRoute, stateForTest } = runInNewContext(
     textMsg: text=>({type:"text",text}),
     flexCard: (title,body,buttons)=>({type:"flex",title,body,buttons}),
     choiceCard: (title,body,buttons)=>({type:"flex",title,body,buttons}),
+    trialCheckoutHold: state=>state.checkout?.trial&&(state.checkout.sending||state.checkout.crmUncertain)?state.checkout:null,
     trialCheckoutHoldReply: checkout=>({type:"hold", orderId:checkout.orderId}),
+    getProduct: id=>id==="guilu-gao"?{id,displayName:"龜鹿膏",ingredients:["鹿角萃取物"]}:null,
+    productMenuReply:()=>({type:"products"}),
+    usageReply:p=>({type:"usage",id:p.id}),
     supportTopics: {record: async()=>{}},
     customerReceipts: {enabled:()=>false},
     mainQuick:()=>[]
@@ -201,7 +210,7 @@ const fixtureContext={
 const helperSource=source.slice(source.indexOf("function shortProductFollowup("),source.indexOf("async function handleMessage(event)"));
 const actualContextRoutes=runInNewContext(helperSource+"\n({shortProductFollowup,clearProductContext,rememberProductContext,rememberExplicitProduct,explicitProductQuestion,mixedOrUnspecifiedProduct,productFollowupCard})",fixtureContext);
 const {shortProductFollowup,rememberProductContext,rememberExplicitProduct,clearProductContext,explicitProductQuestion,productFollowupCard,mixedOrUnspecifiedProduct}=actualContextRoutes;
-for(const [q,intent] of [["多少錢","price"],["那怎麼吃呢？","use"],["那個的使用方式","use"],["這個的食用方式","use"],["怎麼煮","recipe"],["它的成分是什麼","ingredients"],["開封後如何保存","storage"],["幾天出貨","shipping"],["這款怎麼買","buy"],["那可以試喝嗎","trial"]]) assert.equal(shortProductFollowup(q),intent,q);
+for(const [q,intent] of [["多少錢","price"],["錢","price"],["吃","use"],["喝","use"],["煮","recipe"],["買","buy"],["寄","delivery"],["保存","storage"],["成份","ingredients"],["多少","amount"],["吃多少","use"],["那怎麼吃呢？","use"],["那個的使用方式","use"],["這個的食用方式","use"],["怎麼煮","recipe"],["它的成分是什麼","ingredients"],["開封後如何保存","storage"],["幾天出貨","shipping"],["這款怎麼買","buy"],["那可以試喝嗎","trial"]]) assert.equal(shortProductFollowup(q),intent,q);
 for(const q of ["價格方案","這款吃了能改善關節嗎","可以保存多久","開封後冰了兩天還能喝嗎","我要退款","幫我推薦","地址","開始結帳","申請試喝","使用方式","看產品","需要退款多少錢","兩罐多少錢"]) assert.equal(shortProductFollowup(q),null,q);
 const state={cart:["unchanged"]};
 rememberProductContext(state,fixtureContext.getProduct("guilu-gao"));
@@ -229,6 +238,16 @@ const contextual=runInNewContext(helperSource+"\n(async (event,state,text)=>{con
  assert.equal((await contextual(event,current,"多少錢")).contents.id,"guilu-gao");
  assert.equal((await contextual(event,current,"怎麼吃")).id,"guilu-gao");
  assert.equal((await contextual(event,current,"怎麼買")).type,"quantity-menu");
+ assert.equal((await contextual(event,current,"吃")).id,"guilu-gao");
+ const amount=await contextual(event,current,"多少");
+ assert.match(amount.title,/您想問哪一種/);
+ assert.deepEqual(Array.from(amount.buttons,b=>b.text),["價格","怎麼吃","找客服"]);
+ assert.equal((await contextual(event,{},"多少")).title,"您想問哪一種？");
+ const delivery=await contextual(event,current,"寄");
+ assert.deepEqual(Array.from(delivery.buttons,b=>b.text),["配送付款","多久出貨","找客服"]);
+ const chooser=await contextual(event,{},"成份");
+ assert.ok(chooser.buttons.some(b=>b.text==="商品問答｜guilu-gao｜ingredients"));
+ assert.equal((await contextual(event,{},"買")).type,"products");
  const expired={...current,lastProductAt:Date.now()-31*60*1000};
  assert.equal((await contextual(event,expired,"怎麼吃")).title,"您想了解哪款商品？");
  assert.equal(await contextual(event,expired,"多少錢"),null); // existing all-price card path
@@ -247,3 +266,25 @@ const contextual=runInNewContext(helperSource+"\n(async (event,state,text)=>{con
  assert.match(message,/if \(\/\^\(申請試喝\|我要試喝\|試喝\|試喝組\|龜鹿飲試喝\)\$\/.test\(text\)\) \{\s*return reply\(event.replyToken, trialCampaignReply\(\)\)/);
  console.log("PASS bounded context: own products, short follow-ups, ambiguity, expired session, trial/ordering menus and active-form protection");
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+(async()=>{
+  const ask=(text,state)=>aliasRoute({message:{type:"text",text},source:{userId:"fixture"},replyToken:"fixture"},state);
+  for(const [key,draft] of [["checkout",{step:"name"}],["checkout",{step:"address"}],["businessInquiry",{step:"details"}],["merchantOrderInquiry",{step:"delivery"}],["merchantQuickOrder",{items:[]}],["consumerCustomQuantityId","guilu-gao"]]) {
+    const state={cart:[],[key]:draft};
+    const before=JSON.stringify(state);
+    for(const input of ["吃","多少","問一下","商品問答｜guilu-gao｜ingredients"]) {
+      const card=await ask(input,state);
+      assert.equal(card.title,"目前仍在填寫資料",key+input);
+      assert.ok(card.buttons.some(b=>b.text==="找客服"));
+      assert.equal(JSON.stringify(state),before);
+    }
+  }
+  const held={checkout:{trial:true,crmUncertain:true,orderId:"fixture"}};
+  assert.equal((await ask("多少",held)).type,"hold");
+  assert.match((await ask("買",{checkout:{sending:true}})).text,/請勿重複送出/);
+  const state={};
+  assert.equal((await ask("商品問答｜guilu-gao｜use",state)).id,"guilu-gao");
+  assert.equal(state.lastProductId,"guilu-gao");
+  assert.equal((await ask("商品問答｜not-real｜use",{})).type,"products");
+  console.log("PASS short hints and stale question buttons preserve all six active form types");
+})().catch(error=>{console.error(error);process.exitCode=1});
