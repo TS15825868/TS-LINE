@@ -69,9 +69,10 @@ const help = runInNewContext(
       [button.type, button.action.type, button.action.label, button.action.text]), [
       ["button", "message", "看商品", "看產品"],
       ["button", "message", "常見問題", "常見問題"],
+      ["button", "message", "搜尋商品與問答", "搜尋商品與問答"],
       ["button", "message", "找客服", "人工客服"],
     ]);
-    assert.match(card.altText, /看產品、常見問題、人工客服/);
+    assert.match(card.altText, /看產品、常見問題、搜尋商品與問答、人工客服/);
   }
   assert.equal(await help({}, {}, "請問龜鹿膏吃了會怎樣？"), "human");
   assert.equal(await help({}, {}, "謝謝"), true);
@@ -100,6 +101,7 @@ const { aliasRoute, stateForTest } = runInNewContext(
   {
     require: name=>{assert.equal(name,"./line-source-attribution");return {normalizeProductEntry:x=>x,normalizeBusinessEntry:x=>x};},
     sanitizeUserText: value=>String(value).trim(),
+    ...require("./medical-referral-policy"),
     serviceInquiryReply:()=>null,
     reply: async (_token,payload)=>payload,
     textMsg: text=>({type:"text",text}),
@@ -272,13 +274,15 @@ const contextual=runInNewContext(helperSource+"\n(async (event,state,text)=>{con
   for(const [key,draft] of [["checkout",{step:"name"}],["checkout",{step:"address"}],["businessInquiry",{step:"details"}],["merchantOrderInquiry",{step:"delivery"}],["merchantQuickOrder",{items:[]}],["consumerCustomQuantityId","guilu-gao"]]) {
     const state={cart:[],[key]:draft};
     const before=JSON.stringify(state);
-    for(const input of ["吃","多少","問一下","商品問答｜guilu-gao｜ingredients"]) {
+    for(const input of ["吃","多少","問一下","商品問答｜guilu-gao｜ingredients","搜尋商品與問答","搜尋 龜鹿","鹿茸"]) {
       const card=await ask(input,state);
       assert.equal(card.title,"目前仍在填寫資料",key+input);
       assert.ok(card.buttons.some(b=>b.text==="找客服"));
       assert.equal(JSON.stringify(state),before);
     }
   }
+  const emergencyState={checkout:{step:"address"}};
+  const urgent=await ask("搜尋 胸痛",emergencyState);assert.match(urgent.text,/119/);assert.equal(emergencyState.checkout.step,"address");
   const held={checkout:{trial:true,crmUncertain:true,orderId:"fixture"}};
   assert.equal((await ask("多少",held)).type,"hold");
   assert.match((await ask("買",{checkout:{sending:true}})).text,/請勿重複送出/);
@@ -288,3 +292,79 @@ const contextual=runInNewContext(helperSource+"\n(async (event,state,text)=>{con
   assert.equal((await ask("商品問答｜not-real｜use",{})).type,"products");
   console.log("PASS short hints and stale question buttons preserve all six active form types");
 })().catch(error=>{console.error(error);process.exitCode=1});
+
+const searchOnly=source.slice(source.indexOf("function customerSearchRequest("),source.indexOf("async function handleMessage(event)"));
+const searchCards=runInNewContext(
+  source.slice(source.indexOf("function buttonAction("),source.indexOf("function mainQuick(")) +
+  source.slice(source.indexOf("function flexCard("),source.indexOf("const checkoutPaymentButtons")) +
+  searchOnly+"\n({customerSearchRequest,customerSearchReply})",{
+    DATA:require("./data.json"),
+    publicCatalog:{current:()=>require("./line-partner-public-carousel.json").products}
+  });
+function searchActions(text){
+  const request=searchCards.customerSearchRequest(text);
+  assert.ok(request,text);
+  const card=searchCards.customerSearchReply(request);
+  assert.equal(card.type,"flex");
+  assert.ok(card.contents.footer.contents.length<=9);
+  assert.ok(card.contents.footer.contents.every(b=>b.type==="button"&&b.action.type==="message"&&b.action.label.length<=20));
+  assert.ok(card.contents.footer.contents.some(b=>b.action.text==="找客服"));
+  const originalActions=Array.from(card.contents.footer.contents,b=>b.action.text);
+  // Exercise the actual outbound visual and button guards: a search suggestion
+  // containing the word 試喝 only on its button must not become the trial form.
+  const before=card.contents.body.contents[1].text;
+  require("./line-recording-ui-fix").applyBubbleFix(card.contents);
+  require("./line-card-compact-guard").compactBubble(card.contents);
+  require("./line-product-card-action-guard").normalizeActions(card.contents);
+  assert.equal(card.contents.body.contents[1].text,before);
+  assert.deepEqual(Array.from(card.contents.footer.contents,b=>b.action.text),originalActions);
+  assert.ok(!card.contents.xjwTrialMedia);
+  return {card,actions:originalActions};
+}
+assert.ok(searchActions("搜尋商品與問答").actions.includes("訂購與試喝"));
+assert.ok(searchActions("搜尋 保存").actions.includes("保存"));
+assert.ok(searchActions("搜尋 試喝").actions.includes("訂購與試喝"));
+assert.ok(searchActions("搜尋 ３０ｃｃ").actions.includes("產品詳情｜guilu-drink-30"));
+assert.ok(searchActions("搜尋 180cc").actions.includes("產品詳情｜guilu-drink-180"));
+assert.ok(searchActions("龜鹿").actions.includes("產品詳情｜guilu-gao"));
+assert.ok(searchActions("搜尋 四珍寶").actions.includes("詢問商品｜uboss-sizhenbao"));
+assert.ok(searchActions("搜尋龜鹿高").actions.includes("產品詳情｜guilu-gao"));
+assert.ok(searchActions("搜尋 退款").actions.includes("客服｜訂單與配送"));
+const miss=searchActions("搜尋 未知字串");
+assert.match(miss.card.altText,/暫無相符項目/);
+assert.doesNotMatch(JSON.stringify(miss.card),/未知字串/);
+for(const text of ["龜鹿膏","開始結帳","取消","我要退款","123","我的訂單"])assert.equal(searchCards.customerSearchRequest(text),null);
+assert.ok(message.indexOf("if (isSensitiveHealthQuestion(text))")<message.indexOf("if (searchRequest) return reply(event.replyToken,customerSearchReply(searchRequest))"));
+console.log("PASS searchable products, FAQ topic cards, no-match fallback and safety order; no external services");
+
+(async()=>{
+  // Execute the actual handler through the search branch with synthetic data;
+  // no SDK client, network, account credentials, or state persistence.
+  const searchEnd=message.indexOf("  if (text === \"移除舊組合\" && hasUnavailableCombo(state.cart))");
+  assert.ok(searchEnd>0);
+  const handler=runInNewContext(
+    source.slice(source.indexOf("function buttonAction("),source.indexOf("function mainQuick("))+
+    source.slice(source.indexOf("function flexCard("),source.indexOf("const checkoutPaymentButtons"))+
+    supportRoute+message.slice(0,searchEnd)+"\nreturn null;\n}"+
+    "\nhandleMessage",{
+      require:name=>{assert.equal(name,"./line-source-attribution");return {normalizeProductEntry:x=>x,normalizeBusinessEntry:x=>x};},
+      sanitizeUserText:x=>String(x).trim(),serviceInquiryReply:()=>null,
+      getState:()=>({cart:[]}),reply:(_token,payload)=>payload,process:{env:{}},
+      DATA:require("./data.json"),publicCatalog:{current:()=>require("./line-partner-public-carousel.json").products},
+      ...require("./medical-referral-policy"),
+      ownerAlert:{pushOwnerAlert:async()=>true},
+      healthQuestionIntakeReply:()=>({type:"fixture-health"}),
+      textMsg:(text,buttons)=>({type:"text",text,buttons})
+    });
+  const event=text=>({message:{type:"text",text},source:{userId:"synthetic-only"},replyToken:"offline"});
+  for(const [text,expected] of [["搜尋商品與問答","常見問題"],["搜尋 30cc","產品詳情｜guilu-drink-30"],["搜尋 保存","保存"],["龜鹿","產品詳情｜guilu-gao"]]){
+    const card=await handler(event(text));
+    assert.equal(card.type,"flex");
+    assert.ok(card.contents.footer.contents.some(b=>b.action.text===expected));
+  }
+  const urgent=await handler(event("搜尋 胸痛"));
+  assert.equal(urgent.type,"text");
+  assert.match(urgent.text,/119/);
+  assert.equal((await handler(event("搜尋 孕婦能否食用"))).type,"fixture-health");
+  console.log("PASS actual customer message handler search routing plus medical priority");
+})().catch(e=>{console.error(e);process.exitCode=1});
