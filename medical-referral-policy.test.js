@@ -66,3 +66,6 @@ for(const fn of ["isEmergencyHealthQuestion","isFoodAdverseQuestion","isFoodQual
   assert.ok(route>0&&route<server.indexOf("const questionAction")&&route<server.indexOf("const approvedMerchantIds"),fn);
 }
 console.log("PASS adverse and quality gates, explicit negative controls and positive multi-clause safety priority");
+
+const urgentBody=server.slice(server.indexOf("function urgentCustomerReply()"),server.indexOf("function customerSearchRequest("));
+assert.doesNotMatch(urgentBody,/醫師諮詢|人工客服|查看商品/, "急症回覆不能引導等待非緊急客服或諮詢");
