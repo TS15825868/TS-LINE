@@ -111,6 +111,7 @@ const { aliasRoute, stateForTest } = runInNewContext(
     trialCheckoutHoldReply: checkout=>({type:"hold", orderId:checkout.orderId}),
     getProduct: id=>id==="guilu-gao"?{id,displayName:"龜鹿膏",ingredients:["鹿角萃取物"]}:id==="guilu-drink-180"?{id,displayName:"龜鹿飲180cc鋁袋"}:null,
     productMenuReply:()=>({type:"products"}),
+    trialCampaignReply:()=>({type:"trial-menu"}),
     usageReply:p=>({type:"usage",id:p.id}),
     supportTopics: {record: async()=>{}},
     customerReceipts: {enabled:()=>false},
@@ -405,3 +406,36 @@ console.log("PASS searchable products, FAQ topic cards, no-match fallback and sa
   assert.equal((await handler(event("搜尋 孕婦能否食用"))).type,"fixture-health");
   console.log("PASS actual customer message handler search routing plus medical priority");
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+(async()=>{
+  const ask=(text,state)=>aliasRoute({message:{type:"text",text},source:{userId:"synthetic"},replyToken:"fixture"},state);
+  const cases=[
+    ["想煮湯也能試喝嗎",["怎麼煮","申請試喝","找客服"]],
+    ["龜鹿飲180ml怎麼保存和怎麼買",["商品問答｜guilu-drink-180｜storage","商品問答｜guilu-drink-180｜buy","找客服"]],
+    ["請問一下 １８０ｍｌ，怎麼保存、怎麼買？",["商品問答｜guilu-drink-180｜storage","商品問答｜guilu-drink-180｜buy","找客服"]],
+    ["運費多少",["配送付款","申請試喝","找客服"]]
+  ];
+  for(const [q,expected] of cases){
+    const state={cart:[]};
+    const card=await ask(q,state);
+    assert.deepEqual(Array.from(card.buttons,b=>b.text),expected,q);
+    assert.deepEqual(state.cart,[]);
+    if(q.includes("保存"))assert.equal(state.lastProductId,"guilu-drink-180");
+  }
+  assert.equal((await ask("試喝運費多少",{})).type,"trial-menu");
+  for(const [key,draft] of [["checkout",{step:"name"}],["checkout",{step:"address"}],["businessInquiry",{step:"details"}],["merchantOrderInquiry",{step:"delivery"}],["merchantQuickOrder",{items:[]}],["consumerCustomQuantityId","guilu-gao"]]) {
+    for(const input of [...cases.map(v=>v[0]),"試喝運費多少"]){
+      const state={cart:[],[key]:draft};
+      const before=JSON.stringify(state);
+      const card=await ask(input,state);
+      assert.equal(card.title,"目前仍在填寫資料",key+input);
+      assert.equal(JSON.stringify(state),before);
+    }
+  }
+  for(const q of ["龜鹿膏懷孕可以吃嗎和怎麼買","胸痛可以試喝嗎","龜鹿膏和鹿茸粉怎麼買","我不要試喝","查訂單","我要退款","請問地址在哪"]){
+    const state={cart:[]};
+    const reply=await ask(q,state);
+    assert.ok(!reply?.title || !/料理搭配與試喝|您想了解的內容|請選擇想了解的運費/.test(reply.title),q);
+  }
+  console.log("PASS compound customer questions preserve both choices, distinct freight and 30 protected form scenarios");
+})().catch(e=>{console.error(e);process.exitCode=1;});
