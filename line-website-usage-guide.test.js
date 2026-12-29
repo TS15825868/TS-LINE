@@ -82,6 +82,7 @@ test("real message handler treats recipe shortcuts as read-only during any activ
         sanitizeUserText: v => v.trim(),
         serviceInquiryReply: () => null,
         getState: () => state,
+        getProduct: id => id === "guilu-gao" ? { id, displayName: "龜鹿膏" } : null,
         websiteUsageReply,
         reply: (token, body) => { sent.push([token, body]); return true; },
         process: { env: {} }, DATA: { products: [] }, mainQuick: () => [],
