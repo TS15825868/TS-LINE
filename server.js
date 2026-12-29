@@ -13,7 +13,7 @@ const line = require("@line/bot-sdk");
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
-const { isSensitiveHealthQuestion, isExplicitDoctorReferralRequest, isEmergencyHealthQuestion } = require("./medical-referral-policy");
+const { isSensitiveHealthQuestion, isExplicitDoctorReferralRequest, isEmergencyHealthQuestion, isFoodAdverseQuestion, isFoodQualityQuestion } = require("./medical-referral-policy");
 const { websiteUsageReply } = require("./line-website-usage-guide");
 const { hasUnavailableCombo } = require("./line-order-cart");
 const ownerAlert = require("./line-owner-alert-runtime");
@@ -1851,7 +1851,7 @@ function productFollowupCard(intent,product) {
 // A read-only, bounded search of existing approved products and navigation categories.
 // The search query is not stored, echoed, or sent to another service.
 function urgentCustomerReply(){
-  return textMsg("若您現在出現胸痛、呼吸困難、意識不清、大量出血或其他急迫危險狀況，請立即撥打 119 或前往急診，不要等待 LINE 訊息回覆。",
+  return textMsg("若您現在出現胸悶、胸痛、呼吸不順或困難、意識不清、大量出血等急迫症狀，請立即撥打 119 或前往急診，不要等待 LINE 訊息回覆。如正在食用商品，請先停止食用。",
     [{ label: "中醫師諮詢", text: "醫師諮詢" }, { label: "人工客服", text: "我要人工客服" }]);
 }
 function customerSearchRequest(value){
@@ -1925,6 +1925,27 @@ async function handleMessage(event) {
   // continue the conversation without repeating the full welcome/product menu.
   if (/^(?:謝謝|謝謝你|感謝|感謝你|多謝|不客氣|辛苦了|好的|好喔|好哦|收到|了解|嗯嗯|哈哈|哈哈哈|掰掰|再見|晚安|早安)[！!。．~～\s]*$/.test(text)) return true;
   const state = getState(event.source.userId);
+
+  // Medical urgency, possible adverse reactions and food quality precede all
+  // product, trial, search, checkout and merchant/form routes. No diagnosis,
+  // order mutation, sensitive-content push, or recommendation here.
+  const pauseSafetyInquiry=()=>{
+    clearProductContext(state);
+    if(state.checkout || state.businessInquiry || state.merchantOrderInquiry || state.merchantQuickOrder)
+      state.humanSupportPaused=true;
+  };
+  if (isEmergencyHealthQuestion(text)) {
+    pauseSafetyInquiry();
+    return reply(event.replyToken,urgentCustomerReply());
+  }
+  if (isFoodAdverseQuestion(text)) {
+    pauseSafetyInquiry();
+    return reply(event.replyToken,textMsg("若食用後出現身體不適，請先停止食用，並儘速向醫療專業人員尋求協助。若症狀嚴重、胸悶或呼吸困難，請立即撥打 119 或前往急診。仙加味不會自行判斷不適原因。若需協助確認商品或批次，可聯絡人工客服。",[{label:"找客服",text:"找客服"}]));
+  }
+  if (isFoodQualityQuestion(text)) {
+    pauseSafetyInquiry();
+    return reply(event.replyToken,textMsg("若懷疑食品有發霉、異味或變質等情形，請先不要食用，也不要只去除發霉部位或加熱後繼續食用。可保留包裝、批號或效期照片，請人工客服協助確認。若已食用且出現不適，請儘速就醫。",[{label:"找客服",text:"找客服"}]));
+  }
   // Any new topic, form, or menu invalidates the old conversational product.
   // Only a short, exact follow-up may retain it.
   const followup = shortProductFollowup(text);
@@ -2483,10 +2504,7 @@ async function handleMessage(event) {
   }
 
   // 優先分流個人健康／藥物問題；不覆蓋一般商品詢價、試喝及配送。
-  // 危急症狀不能等待 LINE 醫師諮詢或一般客服訊息。
-  if (isEmergencyHealthQuestion(text)) {
-    return reply(event.replyToken,urgentCustomerReply());
-  }
+  // 急迫症狀與食品安全已於進入表單之前分流。
   // 顧客明確要求中醫師資訊時才開啟外部轉介；一般個人健康疑問先留在仙加味人工客服。
   if (isExplicitDoctorReferralRequest(text)) {
     return reply(event.replyToken, doctorReferralReply());
