@@ -439,3 +439,33 @@ console.log("PASS searchable products, FAQ topic cards, no-match fallback and sa
   }
   console.log("PASS compound customer questions preserve both choices, distinct freight and 30 protected form scenarios");
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+(async()=>{
+  const ask=(text,state)=>aliasRoute({message:{type:"text",text},source:{userId:"synthetic"},replyToken:"fixture"},state);
+  const cases=[
+    ["試喝後頭暈",/停止食用.*儘速/],
+    ["龜鹿膏胸悶",/立即撥打 119/],
+    ["龜鹿飲喝完呼吸不順",/立即撥打 119/],
+    ["龜鹿膏發霉",/不要食用/],
+    ["龜鹿飲怎麼保存吃完後暈眩",/停止食用.*儘速/],
+    ["沒有胸悶，但是呼吸不順",/立即撥打 119/],
+    ["沒有發霉但酸臭",/不要食用/],
+    ["龜鹿膏食用後嘔吐，還能買嗎",/停止食用.*儘速/]
+  ];
+  const states=[["none",null],["checkout",{step:"name",data:{original:"fixture"}}],["checkout",{step:"address"}],["businessInquiry",{step:"details"}],["merchantOrderInquiry",{step:"delivery"}],["merchantQuickOrder",{items:[]}],["consumerCustomQuantityId","guilu-gao"]];
+  for(const [key,draft] of states)for(const [input,expected] of cases){
+    const state={cart:[],...(key==="none"?{}:{[key]:draft})};
+    const before=JSON.stringify(draft);
+    const card=await ask(input,state);
+    assert.match(card.text,expected,key+input);
+    assert.doesNotMatch(JSON.stringify(card),/申請試喝|重新購買|查看商品資訊|確認退款|查看價格/);
+    assert.equal(JSON.stringify(draft),before,key+input);
+    assert.deepEqual(state.cart,[]);
+    if(key!=="none"&&key!=="consumerCustomQuantityId")assert.equal(state.humanSupportPaused,true);
+  }
+  for(const input of ["沒有胸悶，想問保存","沒頭暈，只想問價格","沒有發霉","龜鹿膏怎麼保存才不會發霉","龜鹿膏怎麼保存","運費多少"]){
+    const result=await ask(input,{cart:[]});
+    assert.doesNotMatch(JSON.stringify(result),/立即撥打 119|先停止食用|先不要食用/,input);
+  }
+  console.log("PASS acute, adverse and food quality actual prefix: 56 isolated cases, six active form states untouched and safety-first replies");
+})().catch(e=>{console.error(e);process.exitCode=1;});
