@@ -1765,13 +1765,20 @@ function rememberExplicitProduct(state,text) {
   if(ownProductMentions(text)===1&&!mixedOrUnspecifiedProduct(text)) rememberProductContext(state,detectProduct(text));
 }
 function explicitProductQuestion(text) {
-  const q=String(text||"").replace(/^(?:請問|想請問)[，、：:\s]*/u,"").replace(/\s+/gu,"")
+  // Parse only an exact current product followed by a known, bounded question.
+  // Common keyboard widths, units and punctuation must not lose product context.
+  const q=String(text||"").normalize("NFKC").trim()
+    .replace(/^(?:請問一下|想請問|請問|想問)[，、,：:\s]*/u,"").replace(/\s+/gu,"")
     .replace(/^龟鹿/u,"龜鹿").replace(/^龜鹿高/u,"龜鹿膏").replace(/^鹿容粉/u,"鹿茸粉");
-  const match=/^(龜鹿膏|鹿茸粉|龜鹿飲(?:30cc|180cc|30毫升|180毫升)(?:玻璃罐|鋁袋)?|30cc|180cc)(.*)$/iu.exec(q);
-  if(!match || !match[2] || mixedOrUnspecifiedProduct(q)) return null;
+  const match=/^(龜鹿膏|鹿茸粉|(?:龜鹿飲)?(?:30(?:cc|ml|毫升)(?:玻璃罐|玻璃瓶)?|180(?:cc|ml|毫升)(?:鋁袋)?)|玻璃罐|玻璃瓶|鋁袋)[，、,：:]*(?:的)?(.+)$/iu.exec(q);
+  if(!match || mixedOrUnspecifiedProduct(q)) return null;
   const intent=shortProductFollowup(match[2]);
-  const selected=detectProduct(match[1].replace(/30毫升/u,"30cc").replace(/180毫升/u,"180cc").toLowerCase());
-  return selected&&intent ? {intent,product:selected} : null;
+  if(!intent) return null;
+  const name=match[1].toLowerCase();
+  const id=name==="龜鹿膏"?"guilu-gao":name==="鹿茸粉"?"luerong-fen":
+    /180(?:cc|ml|毫升)|鋁袋/u.test(name)?"guilu-drink-180":"guilu-drink-30";
+  const selected=getProduct(id);
+  return selected ? {intent,product:selected} : null;
 }
 function amountChoiceCard(product) {
   return choiceCard((product?product.displayName+"｜":"")+"您想問哪一種？","請點選想了解的內容：價格或建議食用份量。",[
@@ -1883,6 +1890,7 @@ async function handleMessage(event) {
   // Any new topic, form, or menu invalidates the old conversational product.
   // Only a short, exact follow-up may retain it.
   const followup = shortProductFollowup(text);
+  const explicitQuestion = explicitProductQuestion(text);
   const searchRequest = customerSearchRequest(text);
   if (!followup || state.checkout || state.businessInquiry || state.merchantOrderInquiry ||
       state.merchantQuickOrder || state.consumerCustomQuantityId || state.humanSupportPaused) clearProductContext(state);
@@ -1980,7 +1988,7 @@ async function handleMessage(event) {
   // Short questions and old question buttons must not become a name, address,
   // merchant detail, quantity or order confirmation in an active form.
   const questionAction = /^商品問答｜([a-z0-9_-]+)｜(price|use|ingredients|storage|shipping|recipe|buy)$/u.exec(text);
-  if ((followup || questionAction || searchRequest || isShortServiceHint(text)) && (supportResume || state.consumerCustomQuantityId)) {
+  if ((followup || explicitQuestion || questionAction || searchRequest || isShortServiceHint(text)) && (supportResume || state.consumerCustomQuantityId)) {
     if(searchRequest && isEmergencyHealthQuestion(text)) return reply(event.replyToken,urgentCustomerReply());
     const hold=trialCheckoutHold(state);
     if(hold) return reply(event.replyToken,trialCheckoutHoldReply(hold));
@@ -2689,7 +2697,6 @@ async function handleMessage(event) {
   }
 
   if (!state.checkout && !state.businessInquiry && !state.merchantOrderInquiry && !state.merchantQuickOrder && !state.consumerCustomQuantityId) {
-    const explicitQuestion=explicitProductQuestion(text);
     if(explicitQuestion){
       rememberProductContext(state,explicitQuestion.product);
       return reply(event.replyToken,productFollowupCard(explicitQuestion.intent,explicitQuestion.product));
