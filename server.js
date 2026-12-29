@@ -1851,7 +1851,7 @@ function productFollowupCard(intent,product) {
 // A read-only, bounded search of existing approved products and navigation categories.
 // The search query is not stored, echoed, or sent to another service.
 function urgentCustomerReply(){
-  return textMsg("若您現在出現胸悶、胸痛、呼吸不順或困難、意識不清、大量出血等急迫症狀，請立即撥打 119 或前往急診，不要等待 LINE 訊息回覆。如正在食用商品，請先停止食用。");
+  return textMsg("若您現在出現胸悶、胸痛、呼吸不順或困難、喉嚨腫脹、意識不清、大量出血等急迫症狀，請立即撥打 119 或前往急診，不要等待 LINE 訊息回覆。如正在食用商品，請先停止食用。");
 }
 function customerSearchRequest(value){
   const text=String(value||"").normalize("NFKC").trim().replace(/[。！？!?]+$/u,"");
@@ -1940,11 +1940,11 @@ async function handleMessage(event) {
   }
   if (isFoodAdverseQuestion(text)) {
     pauseSafetyInquiry();
-    return reply(event.replyToken,textMsg("若食用後出現身體不適，請先停止食用，並儘速向醫療專業人員尋求協助。若症狀嚴重、胸悶或呼吸困難，請立即撥打 119 或前往急診。仙加味不會自行判斷不適原因。若需協助確認商品或批次，可聯絡人工客服。",[{label:"找客服",text:"找客服"}]));
+    return reply(event.replyToken,textMsg("若食用後出現身體不適，請先停止食用，並儘速向醫療專業人員尋求協助。若症狀嚴重、胸悶、喉嚨腫脹或呼吸困難，請立即撥打 119 或前往急診。仙加味不會自行判斷不適原因。若需協助確認商品或批次，可聯絡人工客服。",[{label:"找客服",text:"找客服"}]));
   }
   if (isFoodQualityQuestion(text)) {
     pauseSafetyInquiry();
-    return reply(event.replyToken,textMsg("若懷疑食品有發霉、異味或變質等情形，請先不要食用，也不要只去除發霉部位或加熱後繼續食用。可保留包裝、批號或效期照片，請人工客服協助確認。若已食用且出現不適，請儘速就醫。",[{label:"找客服",text:"找客服"}]));
+    return reply(event.replyToken,textMsg("若懷疑食品有發霉、異味、變質或包裝破損等情形，請先不要食用，也不要只去除發霉部位或加熱後繼續食用。可保留包裝、批號或效期照片，請人工客服協助確認。若已食用且出現不適，請儘速就醫。",[{label:"找客服",text:"找客服"}]));
   }
   // Do not consume a subsequent bare number after a food-safety interruption.
   // Keep the unfinished selection until the user explicitly opens the quantity menu,
