@@ -1851,8 +1851,7 @@ function productFollowupCard(intent,product) {
 // A read-only, bounded search of existing approved products and navigation categories.
 // The search query is not stored, echoed, or sent to another service.
 function urgentCustomerReply(){
-  return textMsg("若您現在出現胸悶、胸痛、呼吸不順或困難、意識不清、大量出血等急迫症狀，請立即撥打 119 或前往急診，不要等待 LINE 訊息回覆。如正在食用商品，請先停止食用。",
-    [{ label: "中醫師諮詢", text: "醫師諮詢" }, { label: "人工客服", text: "我要人工客服" }]);
+  return textMsg("若您現在出現胸悶、胸痛、呼吸不順或困難、意識不清、大量出血等急迫症狀，請立即撥打 119 或前往急診，不要等待 LINE 訊息回覆。如正在食用商品，請先停止食用。");
 }
 function customerSearchRequest(value){
   const text=String(value||"").normalize("NFKC").trim().replace(/[。！？!?]+$/u,"");
@@ -1933,6 +1932,7 @@ async function handleMessage(event) {
     clearProductContext(state);
     if(state.checkout || state.businessInquiry || state.merchantOrderInquiry || state.merchantQuickOrder)
       state.humanSupportPaused=true;
+    if(state.consumerCustomQuantityId) state.safetyQuantityPaused=true;
   };
   if (isEmergencyHealthQuestion(text)) {
     pauseSafetyInquiry();
@@ -1945,6 +1945,18 @@ async function handleMessage(event) {
   if (isFoodQualityQuestion(text)) {
     pauseSafetyInquiry();
     return reply(event.replyToken,textMsg("若懷疑食品有發霉、異味或變質等情形，請先不要食用，也不要只去除發霉部位或加熱後繼續食用。可保留包裝、批號或效期照片，請人工客服協助確認。若已食用且出現不適，請儘速就醫。",[{label:"找客服",text:"找客服"}]));
+  }
+  // Do not consume a subsequent bare number after a food-safety interruption.
+  // Keep the unfinished selection until the user explicitly opens the quantity menu,
+  // cancels, or requests human support. The existing selection menu remains authoritative.
+  if(state.safetyQuantityPaused) {
+    if(!state.consumerCustomQuantityId || text==="選擇數量｜"+state.consumerCustomQuantityId || text==="取消自訂數量" || text==="人工客服" || supportTopic || isAfterSalesSupportRequest(text)) {
+      delete state.safetyQuantityPaused;
+    } else {
+      return reply(event.replyToken,choiceCard("數量填寫暫停","原選擇已保留，未加入購物車。若要重新選擇數量，請點選下方按鈕，也可以找人工客服。",[
+        {label:"重新選擇數量",text:"選擇數量｜"+state.consumerCustomQuantityId},
+        {label:"取消自訂數量",text:"取消自訂數量"},{label:"找客服",text:"找客服"}]));
+    }
   }
   // Any new topic, form, or menu invalidates the old conversational product.
   // Only a short, exact follow-up may retain it.
