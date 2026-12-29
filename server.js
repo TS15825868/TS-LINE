@@ -1988,7 +1988,9 @@ async function handleMessage(event) {
   // Short questions and old question buttons must not become a name, address,
   // merchant detail, quantity or order confirmation in an active form.
   const questionAction = /^商品問答｜([a-z0-9_-]+)｜(price|use|ingredients|storage|shipping|recipe|buy)$/u.exec(text);
-  if ((followup || explicitQuestion || questionAction || searchRequest || isShortServiceHint(text)) && (supportResume || state.consumerCustomQuantityId)) {
+  // Preserve the existing exact, read-only recipe shortcut during an active form.
+  if ((supportResume || state.consumerCustomQuantityId) && (followup || questionAction || searchRequest || isShortServiceHint(text) ||
+      (explicitQuestion && (explicitQuestion.intent!=="recipe" || !websiteUsageReply(text,{inForm:true}))))) {
     if(searchRequest && isEmergencyHealthQuestion(text)) return reply(event.replyToken,urgentCustomerReply());
     const hold=trialCheckoutHold(state);
     if(hold) return reply(event.replyToken,trialCheckoutHoldReply(hold));
