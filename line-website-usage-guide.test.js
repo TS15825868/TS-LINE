@@ -86,8 +86,7 @@ test("real message handler treats recipe shortcuts as read-only during any activ
         websiteUsageReply,
         reply: (token, body) => { sent.push([token, body]); return true; },
         process: { env: {} }, DATA: { products: [] }, mainQuick: () => [],
-        isEmergencyHealthQuestion: () => false, isExplicitDoctorReferralRequest: () => false,
-        isSensitiveHealthQuestion: () => false, checkoutNavigationReply: () => null,
+        ...require("./medical-referral-policy"), checkoutNavigationReply: () => null,
         continueCheckout: () => assert.fail("a recipe shortcut was passed to checkout as form input"),
       });
       assert.equal(await send({ message: { type: "text", text: input }, source: { userId: "fixture-only" }, replyToken: "offline" }), true);
