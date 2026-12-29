@@ -1812,7 +1812,9 @@ function compoundCustomerReply(question,state) {
   const p=question.product;
   rememberProductContext(state,p);
   const labels={storage:"保存方式",buy:"選擇購買數量",ingredients:"查看成分",use:"食用方式",recipe:"料理搭配",price:"商品價格",shipping:"出貨方式"};
-  return choiceCard(p.displayName+"｜您想了解的內容","兩項都可查看，請先點選其中一項，再選另一項。",[
+  const storage=question.intents.includes("storage") && (p.storage||[]).join("。");
+  const body=storage ? "保存方式："+storage+"。保存期限依包裝實際標示；無法由此判斷個別商品是否仍適合食用。\n\n其他選項請點選下方對應按鈕。" : "兩項都可查看，請先點選其中一項，再選另一項。";
+  return choiceCard(p.displayName+"｜您想了解的內容",body,[
     ...question.intents.map(intent=>({label:labels[intent],text:"商品問答｜"+p.id+"｜"+intent})),human]);
 }
 
