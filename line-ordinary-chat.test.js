@@ -109,7 +109,7 @@ const { aliasRoute, stateForTest } = runInNewContext(
     choiceCard: (title,body,buttons)=>({type:"flex",title,body,buttons}),
     trialCheckoutHold: state=>state.checkout?.trial&&(state.checkout.sending||state.checkout.crmUncertain)?state.checkout:null,
     trialCheckoutHoldReply: checkout=>({type:"hold", orderId:checkout.orderId}),
-    getProduct: id=>id==="guilu-gao"?{id,displayName:"龜鹿膏",ingredients:["鹿角萃取物"]}:id==="guilu-drink-180"?{id,displayName:"龜鹿飲180cc鋁袋"}:null,
+    getProduct: id=>id==="guilu-gao"?{id,displayName:"龜鹿膏",ingredients:["鹿角萃取物"]}:id==="guilu-drink-180"?{id,displayName:"龜鹿飲180cc鋁袋",storage:require("./line-sales-master.json").products[id].storage}:null,
     productMenuReply:()=>({type:"products"}),
     trialCampaignReply:()=>({type:"trial-menu"}),
     usageReply:p=>({type:"usage",id:p.id}),
@@ -420,7 +420,7 @@ console.log("PASS searchable products, FAQ topic cards, no-match fallback and sa
     const card=await ask(q,state);
     assert.deepEqual(Array.from(card.buttons,b=>b.text),expected,q);
     assert.deepEqual(state.cart,[]);
-    if(q.includes("保存"))assert.equal(state.lastProductId,"guilu-drink-180");
+    if(q.includes("保存")){assert.equal(state.lastProductId,"guilu-drink-180");assert.match(card.body,/未開封置於陰涼乾燥處/);assert.match(card.body,/開封後請儘速飲用完畢/);}
   }
   assert.equal((await ask("試喝運費多少",{})).type,"trial-menu");
   for(const [key,draft] of [["checkout",{step:"name"}],["checkout",{step:"address"}],["businessInquiry",{step:"details"}],["merchantOrderInquiry",{step:"delivery"}],["merchantQuickOrder",{items:[]}],["consumerCustomQuantityId","guilu-gao"]]) {
