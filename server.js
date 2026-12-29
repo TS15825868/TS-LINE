@@ -1780,6 +1780,42 @@ function explicitProductQuestion(text) {
   const selected=getProduct(id);
   return selected ? {intent,product:selected} : null;
 }
+
+function compoundCustomerQuestion(text) {
+  // Bounded read-only questions only; do not interpret free-form order data,
+  // health symptoms or after-sales text as commands.
+  const q=String(text||"").normalize("NFKC").trim()
+    .replace(/^(?:請問一下|想請問|請問|想問)[，、,：:\s]*/u,"")
+    .replace(/\s+/gu,"").replace(/[。！？!?]+$/u,"");
+  if(/^(?:試喝|試飲)(?:的)?(?:運費多少|運費|怎麼寄|配送費用|運費怎麼算)(?:呢|嗎)?$/u.test(q))
+    return {kind:"trialFreight"};
+  if(/^(?:運費多少|運費怎麼算|配送費用多少)(?:呢|嗎)?$/u.test(q))
+    return {kind:"freight"};
+  if(/^(?:想|要|可以|能)?(?:煮湯|燉湯)[，、,]?(?:也|還)?(?:可以|能)試喝(?:嗎|呢)?$/u.test(q))
+    return {kind:"soupTrial"};
+  const parts=q.split(/(?:以及|而且|和|跟|及|、|，|,|還有|也想|也要)/u);
+  if(parts.length<2 || mixedOrUnspecifiedProduct(q)) return null;
+  const first=explicitProductQuestion(parts.slice(0,-1).join("，"));
+  const second=shortProductFollowup(parts[parts.length-1]);
+  const supported=["storage","buy","ingredients","use","recipe","price","shipping"];
+  if(first && supported.includes(first.intent) && supported.includes(second) && first.intent!==second)
+    return {kind:"product",product:first.product,intents:[first.intent,second]};
+  return null;
+}
+function compoundCustomerReply(question,state) {
+  const human={label:"找客服",text:"找客服"};
+  if(question.kind==="trialFreight") return trialCampaignReply();
+  if(question.kind==="freight") return choiceCard("請選擇想了解的運費","試喝組與一般商品的配送條件不同，請先選擇。",[
+    {label:"一般商品配送",text:"配送付款"},{label:"試喝組運費",text:"申請試喝"},human]);
+  if(question.kind==="soupTrial") return choiceCard("料理搭配與試喝","您可以先了解料理搭配，也可以另外查看龜鹿飲30cc玻璃罐試喝組。",[
+    {label:"料理搭配",text:"怎麼煮"},{label:"查看試喝組",text:"申請試喝"},human]);
+  const p=question.product;
+  rememberProductContext(state,p);
+  const labels={storage:"保存方式",buy:"選擇購買數量",ingredients:"查看成分",use:"食用方式",recipe:"料理搭配",price:"商品價格",shipping:"出貨方式"};
+  return choiceCard(p.displayName+"｜您想了解的內容","兩項都可查看，請先點選其中一項，再選另一項。",[
+    ...question.intents.map(intent=>({label:labels[intent],text:"商品問答｜"+p.id+"｜"+intent})),human]);
+}
+
 function amountChoiceCard(product) {
   return choiceCard((product?product.displayName+"｜":"")+"您想問哪一種？","請點選想了解的內容：價格或建議食用份量。",[
     {label:"看價格",text:"價格"},{label:"看食用份量",text:"怎麼吃"},{label:"找客服",text:"找客服"}]);
@@ -1892,6 +1928,7 @@ async function handleMessage(event) {
   const followup = shortProductFollowup(text);
   const explicitQuestion = explicitProductQuestion(text);
   const searchRequest = customerSearchRequest(text);
+  const compoundQuestion = compoundCustomerQuestion(text);
   if (!followup || state.checkout || state.businessInquiry || state.merchantOrderInquiry ||
       state.merchantQuickOrder || state.consumerCustomQuantityId || state.humanSupportPaused) clearProductContext(state);
   // Selecting another menu abandons only the unfinished custom quantity.
@@ -1989,7 +2026,7 @@ async function handleMessage(event) {
   // merchant detail, quantity or order confirmation in an active form.
   const questionAction = /^商品問答｜([a-z0-9_-]+)｜(price|use|ingredients|storage|shipping|recipe|buy)$/u.exec(text);
   // Preserve the existing exact, read-only recipe shortcut during an active form.
-  if ((supportResume || state.consumerCustomQuantityId) && (followup || questionAction || searchRequest || isShortServiceHint(text) ||
+  if ((supportResume || state.consumerCustomQuantityId) && (followup || questionAction || searchRequest || compoundQuestion || isShortServiceHint(text) ||
       (explicitQuestion && (explicitQuestion.intent!=="recipe" || !websiteUsageReply(text,{inForm:true}))))) {
     if(searchRequest && isEmergencyHealthQuestion(text)) return reply(event.replyToken,urgentCustomerReply());
     const hold=trialCheckoutHold(state);
@@ -1998,6 +2035,10 @@ async function handleMessage(event) {
     const resume=supportResume || {label:"返回數量選單",text:"選擇數量｜"+state.consumerCustomQuantityId,cancel:"取消自訂數量"};
     return reply(event.replyToken,choiceCard("目前仍在填寫資料","原資料已保留。若要繼續請點選下方按鈕；其他問題可先找客服。",[
       {label:resume.label,text:resume.text},{label:"找客服",text:"找客服"},{label:"取消這次填寫",text:resume.cancel}]));
+  }
+  // Exact compound questions are read-only and cannot consume form fields.
+  if(compoundQuestion && !isEmergencyHealthQuestion(text) && !isSensitiveHealthQuestion(text) && !isExplicitDoctorReferralRequest(text)) {
+    return reply(event.replyToken,compoundCustomerReply(compoundQuestion,state));
   }
   if(questionAction) {
     const product=getProduct(questionAction[1]);
