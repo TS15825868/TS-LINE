@@ -469,3 +469,19 @@ console.log("PASS searchable products, FAQ topic cards, no-match fallback and sa
   }
   console.log("PASS acute, adverse and food quality actual prefix: 56 isolated cases, six active form states untouched and safety-first replies");
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+(async()=>{
+  const ask=(text,state)=>aliasRoute({message:{type:"text",text},source:{userId:"synthetic"},replyToken:"fixture"},state);
+  const state={cart:[],consumerCustomQuantityId:"guilu-gao"};
+  assert.match((await ask("龜鹿膏食用後頭暈",state)).text,/停止食用/);
+  assert.equal(state.safetyQuantityPaused,true);
+  const hold=await ask("3",state);
+  assert.equal(hold.title,"數量填寫暫停");
+  assert.equal(state.consumerCustomQuantityId,"guilu-gao");
+  assert.deepEqual(state.cart,[]);
+  assert.equal(await ask("選擇數量｜guilu-gao",state),"fall-through");
+  assert.equal(state.safetyQuantityPaused,undefined);
+  assert.equal(state.consumerCustomQuantityId,undefined);
+  assert.deepEqual(state.cart,[]);
+  console.log("PASS adverse interruption blocks subsequent bare quantity; only explicit menu selection resumes");
+})().catch(e=>{console.error(e);process.exitCode=1;});
