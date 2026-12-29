@@ -450,7 +450,10 @@ console.log("PASS searchable products, FAQ topic cards, no-match fallback and sa
     ["龜鹿飲怎麼保存吃完後暈眩",/停止食用.*儘速/],
     ["沒有胸悶，但是呼吸不順",/立即撥打 119/],
     ["沒有發霉但酸臭",/不要食用/],
-    ["龜鹿膏食用後嘔吐，還能買嗎",/停止食用.*儘速/]
+    ["龜鹿膏食用後嘔吐，還能買嗎",/停止食用.*儘速/],
+    ["龜鹿飲包裝破損",/不要食用/],
+    ["試喝後喉嚨腫",/立即撥打 119/],
+    ["試喝後嘴唇腫",/停止食用.*儘速/]
   ];
   const states=[["none",null],["checkout",{step:"name",data:{original:"fixture"}}],["checkout",{step:"address"}],["businessInquiry",{step:"details"}],["merchantOrderInquiry",{step:"delivery"}],["merchantQuickOrder",{items:[]}],["consumerCustomQuantityId","guilu-gao"]];
   for(const [key,draft] of states)for(const [input,expected] of cases){
@@ -467,7 +470,7 @@ console.log("PASS searchable products, FAQ topic cards, no-match fallback and sa
     const result=await ask(input,{cart:[]});
     assert.doesNotMatch(JSON.stringify(result),/立即撥打 119|先停止食用|先不要食用/,input);
   }
-  console.log("PASS acute, adverse and food quality actual prefix: 56 isolated cases, six active form states untouched and safety-first replies");
+  console.log("PASS acute, adverse and food quality actual prefix: 77 isolated cases, six active form states untouched and safety-first replies");
 })().catch(e=>{console.error(e);process.exitCode=1;});
 
 (async()=>{
