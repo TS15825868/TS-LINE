@@ -7,9 +7,9 @@ const ASK_DOCTOR = /^(?:找中醫師|中醫師諮詢|醫師諮詢|找醫師|章�
 const URGENT = /胸痛|胸口劇痛|呼吸困難|喘不過氣|意識不清|昏迷|疑似中風|口眼歪斜|單側無力|嚴重出血|大量出血|抽搐不止|自殺|想不開|傷害自己/;
 
 
-const NEW_URGENT = /胸悶|胸口悶|呼吸不順|呼吸不暢|呼吸不過來|呼吸急促|喘不上氣/u;
-const ADVERSE = /頭暈|頭昏|暈眩|眩暈|嘔吐|想吐|噁心|腹痛|肚子痛|腹瀉|拉肚子|起疹|皮疹|心悸/u;
-const FOOD_QUALITY = /發霉|發黴|黴斑|霉斑|變質|腐敗|腐爛|酸臭|異味|臭味|脹包|膨罐|滲漏|漏液/u;
+const NEW_URGENT = /胸悶|胸口悶|喉嚨(?:腫|肿)|喉頭(?:腫|肿)|呼吸不順|呼吸不暢|呼吸不過來|呼吸急促|喘不上氣/u;
+const ADVERSE = /頭暈|頭昏|暈眩|眩暈|嘔吐|想吐|噁心|腹痛|肚子痛|腹瀉|拉肚子|起疹|皮疹|心悸|嘴唇(?:腫|肿)|口唇(?:腫|肿)/u;
+const FOOD_QUALITY = /發霉|發黴|黴斑|霉斑|變質|腐敗|腐爛|酸臭|異味|臭味|脹包|膨罐|滲漏|漏液|包裝(?:破損|破裂)|瓶身(?:破損|破裂)|瓶蓋(?:破損|破裂)/u;
 // Skip explicit local negatives and prevention-only wording, not a later
 // positive symptom. Keep the original urgent rules conservative.
 function hasPositiveMatch(value, pattern) {
