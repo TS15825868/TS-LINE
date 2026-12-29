@@ -439,3 +439,52 @@ console.log("PASS searchable products, FAQ topic cards, no-match fallback and sa
   }
   console.log("PASS compound customer questions preserve both choices, distinct freight and 30 protected form scenarios");
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+(async()=>{
+  const ask=(text,state)=>aliasRoute({message:{type:"text",text},source:{userId:"synthetic"},replyToken:"fixture"},state);
+  const cases=[
+    ["試喝後頭暈",/停止食用.*儘速/],
+    ["龜鹿膏胸悶",/立即撥打 119/],
+    ["龜鹿飲喝完呼吸不順",/立即撥打 119/],
+    ["龜鹿膏發霉",/不要食用/],
+    ["龜鹿飲怎麼保存吃完後暈眩",/停止食用.*儘速/],
+    ["沒有胸悶，但是呼吸不順",/立即撥打 119/],
+    ["沒有發霉但酸臭",/不要食用/],
+    ["龜鹿膏食用後嘔吐，還能買嗎",/停止食用.*儘速/],
+    ["龜鹿飲包裝破損",/不要食用/],
+    ["試喝後喉嚨腫",/立即撥打 119/],
+    ["試喝後嘴唇腫",/停止食用.*儘速/]
+  ];
+  const states=[["none",null],["checkout",{step:"name",data:{original:"fixture"}}],["checkout",{step:"address"}],["businessInquiry",{step:"details"}],["merchantOrderInquiry",{step:"delivery"}],["merchantQuickOrder",{items:[]}],["consumerCustomQuantityId","guilu-gao"]];
+  for(const [key,draft] of states)for(const [input,expected] of cases){
+    const state={cart:[],...(key==="none"?{}:{[key]:draft})};
+    const before=JSON.stringify(draft);
+    const card=await ask(input,state);
+    assert.match(card.text,expected,key+input);
+    assert.doesNotMatch(JSON.stringify(card),/申請試喝|重新購買|查看商品資訊|確認退款|查看價格/);
+    assert.equal(JSON.stringify(draft),before,key+input);
+    assert.deepEqual(state.cart,[]);
+    if(key!=="none"&&key!=="consumerCustomQuantityId")assert.equal(state.humanSupportPaused,true);
+  }
+  for(const input of ["沒有胸悶，想問保存","沒頭暈，只想問價格","沒有發霉","龜鹿膏怎麼保存才不會發霉","龜鹿膏怎麼保存","運費多少"]){
+    const result=await ask(input,{cart:[]});
+    assert.doesNotMatch(JSON.stringify(result),/立即撥打 119|先停止食用|先不要食用/,input);
+  }
+  console.log("PASS acute, adverse and food quality actual prefix: 77 isolated cases, six active form states untouched and safety-first replies");
+})().catch(e=>{console.error(e);process.exitCode=1;});
+
+(async()=>{
+  const ask=(text,state)=>aliasRoute({message:{type:"text",text},source:{userId:"synthetic"},replyToken:"fixture"},state);
+  const state={cart:[],consumerCustomQuantityId:"guilu-gao"};
+  assert.match((await ask("龜鹿膏食用後頭暈",state)).text,/停止食用/);
+  assert.equal(state.safetyQuantityPaused,true);
+  const hold=await ask("3",state);
+  assert.equal(hold.title,"數量填寫暫停");
+  assert.equal(state.consumerCustomQuantityId,"guilu-gao");
+  assert.deepEqual(state.cart,[]);
+  assert.equal(await ask("選擇數量｜guilu-gao",state),"fall-through");
+  assert.equal(state.safetyQuantityPaused,undefined);
+  assert.equal(state.consumerCustomQuantityId,undefined);
+  assert.deepEqual(state.cart,[]);
+  console.log("PASS adverse interruption blocks subsequent bare quantity; only explicit menu selection resumes");
+})().catch(e=>{console.error(e);process.exitCode=1;});

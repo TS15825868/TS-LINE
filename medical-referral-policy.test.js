@@ -5,6 +5,8 @@ const {
   isSensitiveHealthQuestion,
   isExplicitDoctorReferralRequest,
   isEmergencyHealthQuestion,
+  isFoodAdverseQuestion,
+  isFoodQualityQuestion,
 } = require("./medical-referral-policy");
 
 for (const input of [
@@ -52,3 +54,18 @@ assert.ok(server.includes('ownerAlert.pushOwnerAlert(event, "個人適用性詢�
 assert.ok(server.includes("ownerAlertConfigured: Boolean(process.env.OWNER_LINE_USER_ID)"), "healthz 須揭露通知能否生效的布林狀態");
 assert.ok(!server.includes("pushOwnerAlert(event, text)"), "禁止把敏感健康訊息全文推播到私人 LINE");
 console.log("PASS：先由仙加味接待、明確請求才轉醫師、來源標註與一般商品回流");
+
+for(const q of ["龜鹿膏胸悶","龜鹿飲喝完呼吸不順","龜鹿膏沒頭暈但呼吸不順","沒有胸悶，但是呼吸不順","喝了會不會胸悶","喝完喉嚨腫"])assert.equal(isEmergencyHealthQuestion(q),true,q);
+for(const q of ["沒有胸悶，想問保存","沒有呼吸不順，想買龜鹿膏","龜鹿膏怎麼保存"])assert.equal(isEmergencyHealthQuestion(q),false,q);
+for(const q of ["試喝後頭暈","龜鹿飲怎麼保存吃完後暈眩","食用後不舒服","喝完後想吐","沒頭暈但腹痛","喝了會不會頭暈","喝完嘴唇腫"])assert.equal(isFoodAdverseQuestion(q),true,q);
+for(const q of ["試喝後沒有頭暈","沒頭暈，只想問保存","龜鹿膏怎麼保存","龜鹿飲價格"])assert.equal(isFoodAdverseQuestion(q),false,q);
+for(const q of ["龜鹿膏發霉","沒有發霉但酸臭","飲品漏液","龜鹿膏有異味","龜鹿飲包裝破損","玻璃罐瓶身破裂"])assert.equal(isFoodQualityQuestion(q),true,q);
+for(const q of ["沒有發霉","沒發霉","龜鹿膏怎麼保存才不會發霉","龜鹿膏怎麼保存","開封後請儘速飲用完畢"])assert.equal(isFoodQualityQuestion(q),false,q);
+for(const fn of ["isEmergencyHealthQuestion","isFoodAdverseQuestion","isFoodQualityQuestion"]){
+  const route=server.indexOf("if ("+fn+"(text))");
+  assert.ok(route>0&&route<server.indexOf("const questionAction")&&route<server.indexOf("const approvedMerchantIds"),fn);
+}
+console.log("PASS adverse and quality gates, explicit negative controls and positive multi-clause safety priority");
+
+const urgentBody=server.slice(server.indexOf("function urgentCustomerReply()"),server.indexOf("function customerSearchRequest("));
+assert.doesNotMatch(urgentBody,/醫師諮詢|人工客服|查看商品/, "急症回覆不能引導等待非緊急客服或諮詢");
