@@ -109,7 +109,7 @@ const { aliasRoute, stateForTest } = runInNewContext(
     choiceCard: (title,body,buttons)=>({type:"flex",title,body,buttons}),
     trialCheckoutHold: state=>state.checkout?.trial&&(state.checkout.sending||state.checkout.crmUncertain)?state.checkout:null,
     trialCheckoutHoldReply: checkout=>({type:"hold", orderId:checkout.orderId}),
-    getProduct: id=>id==="guilu-gao"?{id,displayName:"龜鹿膏",ingredients:["鹿角萃取物"]}:null,
+    getProduct: id=>id==="guilu-gao"?{id,displayName:"龜鹿膏",ingredients:["鹿角萃取物"]}:id==="guilu-drink-180"?{id,displayName:"龜鹿飲180cc鋁袋"}:null,
     productMenuReply:()=>({type:"products"}),
     usageReply:p=>({type:"usage",id:p.id}),
     supportTopics: {record: async()=>{}},
@@ -231,10 +231,47 @@ assert.match(productFollowupCard("shipping",fixtureContext.getProduct(state.last
 assert.doesNotMatch(productFollowupCard("shipping",fixtureContext.getProduct("guilu-gao")).body,/5～7/);
 assert.equal(explicitProductQuestion("請問 龜鹿高怎麼煮？").product.id,"guilu-gao");
 assert.equal(explicitProductQuestion("龜鹿飲180毫升怎麼保存").product.id,"guilu-drink-180");
+const naturalExplicitQuestions=[
+  ["請問一下 １８０ｍｌ，怎麼保存？","guilu-drink-180","storage"],
+  ["想問 龜鹿飲 30 ml 玻璃罐的成份是什麼？","guilu-drink-30","ingredients"],
+  ["龜鹿膏，怎麼吃？","guilu-gao","use"],
+  ["想請問 鹿容粉：多少錢？","luerong-fen","price"],
+  ["鋁袋怎麼買？","guilu-drink-180","buy"],
+  ["玻璃罐的保存方式","guilu-drink-30","storage"],
+  ["龜鹿飲180毫升怎麼保存","guilu-drink-180","storage"],
+];
+for(const [question,id,intent] of naturalExplicitQuestions){
+  const parsed=explicitProductQuestion(question);
+  assert.equal(parsed?.product.id,id,question);
+  assert.equal(parsed?.intent,intent,question);
+}
+for(const question of ["130ml怎麼喝","180ml玻璃罐怎麼保存","龜鹿飲30ml鋁袋多少錢",
+  "龜鹿膏和鹿茸粉怎麼煮","龜鹿膏懷孕可以吃嗎","龜鹿膏過期怎麼吃","180ml過期可以喝嗎"])
+  assert.equal(explicitProductQuestion(question),null,question);
+
 for(const q of ["龜鹿飲","龜鹿膏跟鹿茸粉怎麼喝","龜鹿膏跟龜鹿飲","龜鹿膏和四珍寶","30cc和180cc"])assert.equal(mixedOrUnspecifiedProduct(q),true,q);
 for(const q of ["龜鹿膏今天不舒服怎麼吃","龜鹿膏過期還可以吃","龜鹿飲怎麼喝","龜鹿膏跟鹿茸粉怎麼喝","四珍寶怎麼吃"])assert.equal(explicitProductQuestion(q),null,q);
 const contextualBlock=message.slice(message.indexOf("  // Resolve a short contextual question"), message.indexOf('  if (/^(價格方案'));
 const contextual=runInNewContext(helperSource+"\n(async (event,state,text)=>{const followup=shortProductFollowup(text);"+contextualBlock+"\nreturn null;})",fixtureContext);
+const explicitAnchor=message.indexOf("    if(explicitQuestion){");
+const explicitEnd=message.indexOf("  const siteUsage = websiteUsageReply(text);");
+assert.ok(explicitAnchor>0 && explicitEnd>explicitAnchor);
+const explicitStart=message.lastIndexOf("  if (!state.checkout",explicitAnchor);
+const direct=runInNewContext(helperSource+"\n(async (event,state,text)=>{const explicitQuestion=explicitProductQuestion(text);"+message.slice(explicitStart,explicitEnd)+"\nreturn null;})",fixtureContext);
+(async()=>{
+  const event={replyToken:"offline"};
+  for(const [q,id] of naturalExplicitQuestions){
+    const state={cart:["unchanged"],lastProductId:id==="guilu-gao"?"guilu-drink-180":"guilu-gao"};
+    const card=await direct(event,state,q);
+    assert.ok(card,q);
+    assert.equal(state.lastProductId,id,q);
+    assert.equal((await contextual(event,state,"多少錢")).contents.id,id,q);
+    assert.deepEqual(state.cart,["unchanged"]);
+    assert.equal(await direct(event,{checkout:{step:"address"}},q),null,q);
+  }
+  console.log("PASS natural explicit product questions preserve correct selection across the next short follow-up");
+})().catch(error=>{console.error(error);process.exitCode=1;});
+
 (async()=>{
  const event={replyToken:"fixture"};const current={cart:[],lastProductId:"guilu-gao",lastProductAt:Date.now()};
  assert.equal((await contextual(event,current,"多少錢")).contents.id,"guilu-gao");
@@ -274,7 +311,7 @@ const contextual=runInNewContext(helperSource+"\n(async (event,state,text)=>{con
   for(const [key,draft] of [["checkout",{step:"name"}],["checkout",{step:"address"}],["businessInquiry",{step:"details"}],["merchantOrderInquiry",{step:"delivery"}],["merchantQuickOrder",{items:[]}],["consumerCustomQuantityId","guilu-gao"]]) {
     const state={cart:[],[key]:draft};
     const before=JSON.stringify(state);
-    for(const input of ["吃","多少","問一下","商品問答｜guilu-gao｜ingredients","搜尋商品與問答","搜尋 龜鹿","鹿茸"]) {
+    for(const input of ["吃","多少","問一下","龜鹿膏多少錢","請問一下 龜鹿高、的成份？","請問一下 １８０ｍｌ，怎麼保存？","商品問答｜guilu-gao｜ingredients","搜尋商品與問答","搜尋 龜鹿","鹿茸"]) {
       const card=await ask(input,state);
       assert.equal(card.title,"目前仍在填寫資料",key+input);
       assert.ok(card.buttons.some(b=>b.text==="找客服"));
