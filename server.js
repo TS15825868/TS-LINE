@@ -1867,16 +1867,35 @@ function customerSearchReply(request){
   const navigation=[{label:"看全部商品",text:"看產品"},{label:"再搜尋",text:"搜尋商品與問答"},{label:"找客服",text:"找客服"}];
   if(!query)return choiceCard("仙加味｜搜尋商品與問答","直接點選下方項目，或輸入「搜尋 龜鹿」「搜尋 保存」「搜尋 價格」等關鍵字。不必輸入完整句子。",[
     {label:"看全部商品",text:"看產品"},{label:"商品怎麼選",text:"幫我推薦"},{label:"常見問題",text:"常見問題"},{label:"價格、訂購與試喝",text:"訂購與試喝"},{label:"找客服",text:"找客服"}]);
-  const norm=value=>String(value||"").normalize("NFKC").toLowerCase().replace(/[\s、，,。:：／/()（）-]/gu,"").replace(/龟鹿/g,"龜鹿").replace(/鹿容/g,"鹿茸").replace(/龜鹿高/g,"龜鹿膏").replace(/成份/g,"成分");
+  const norm=value=>String(value||"").normalize("NFKC").toLowerCase().replace(/[\s、，,。:：／/()（）-]/gu,"").replace(/龟鹿/g,"龜鹿").replace(/鹿容/g,"鹿茸").replace(/龜鹿高/g,"龜鹿膏").replace(/成份/g,"成分").replace(/(\d+(?:\.\d+)?)(?:毫升|ml|cc)/gu,"$1cc");
   const keyword=norm(query);
   if(!keyword)return choiceCard("仙加味｜搜尋商品與問答","請輸入商品名稱或關鍵字，例如「搜尋 龜鹿」。",navigation);
-  const matches=terms=>terms.some(term=>{const t=norm(term);return t&&(t.includes(keyword)||(t.length>=2&&keyword.includes(t)));});
+  // Extract complete numeric capacities from approved package names and specs.
+  // Never infer 30cc from 130cc, or mix other SKU sizes when an exact size is given.
+  const capacities=value=>Array.from(norm(value).matchAll(/(\d+(?:\.\d+)?)cc(?![a-z])/gu),m=>Number(m[1]));
+  const requested=[...new Set(capacities(keyword))];
+  if(/^\d+(?:\.\d+)?$/u.test(keyword)||requested.length>1)return choiceCard("仙加味｜請確認搜尋規格",
+    "請輸入一種完整商品名稱或容量，例如「搜尋 龜鹿飲180cc」；再點選符合的商品。",navigation);
+  const capacity=requested.length===1?requested[0]:null;
+  const qualifier=capacity===null?keyword:keyword.replace(/\d+(?:\.\d+)?cc(?![a-z])/gu,"");
+  const matches=(terms,needle=keyword)=>terms.some(term=>{const t=norm(term);return t&&needle&&(t.includes(needle)||(t.length>=2&&needle.includes(t)));});
+  const topicOnly=/^(?:的)?(?:容量|規格|價格|價錢|多少錢|保存|保存方式|如何保存|怎麼保存|成分|原料|份量|如何食用|怎麼吃|怎麼喝|怎麼買|如何購買|訂購|運費|出貨|使用方式|食用方式|推薦|比較)$/u;
+  const containers=Array.from(qualifier.matchAll(/玻璃罐|玻璃瓶|鋁袋/gu),m=>m[0]);
+  const productMatches=(searchTerms,specTerms)=>capacity===null?matches(searchTerms):
+    specTerms.some(term=>capacities(term).includes(capacity)) &&
+    containers.every(container=>specTerms.some(term=>norm(term).includes(container))) &&
+    (!qualifier||topicOnly.test(qualifier)||matches(searchTerms,qualifier));
   const ownAliases={"guilu-gao":["龜鹿膏"],"guilu-drink-30":["龜鹿飲","30cc","玻璃罐","玻璃瓶"],"guilu-drink-180":["龜鹿飲","180cc","鋁袋"],"luerong-fen":["鹿茸","鹿茸粉"]};
   const own=DATA.products.filter(product=>product?.id&&product?.name);
   const actions=[];
-  for(const p of own)if(matches([p.name,p.displayName,p.spec,p.size,...(ownAliases[p.id]||[]),...(Array.isArray(p.ingredients)?p.ingredients:[])]))actions.push({label:String(p.displayName||p.name).slice(0,20),text:"產品詳情｜"+p.id});
+  for(const p of own){
+    const specTerms=[p.name,p.displayName,p.spec,p.size,...(ownAliases[p.id]||[])];
+    if(productMatches([...specTerms,...(Array.isArray(p.ingredients)?p.ingredients:[])],specTerms))actions.push({label:String(p.displayName||p.name).slice(0,20),text:"產品詳情｜"+p.id});
+  }
   const coreIds=new Set(own.map(p=>p.id));
-  for(const p of publicCatalog.current())if(!coreIds.has(p.id)&&matches([p.name,p.specification]))actions.push({label:String(p.name).slice(0,20),text:"詢問商品｜"+p.id});
+  for(const p of publicCatalog.current())if(!coreIds.has(p.id)&&productMatches([p.name,p.specification],[p.name,p.specification]))actions.push({label:String(p.name).slice(0,20),text:"詢問商品｜"+p.id});
+  if(capacity!==null&&!actions.length)return choiceCard("仙加味｜暫無相符項目",
+    "找不到符合這個容量及商品條件的品項，請確認規格或改用完整商品名稱搜尋。",navigation);
   const topics=[
     ["商品怎麼選","幫我推薦",["怎麼選","選","推薦","比較","差別","規格"]],
     ["查看食用方式","怎麼吃",["吃","食用","喝","用","沖泡","份量"]],

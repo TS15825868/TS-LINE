@@ -312,7 +312,7 @@ const direct=runInNewContext(helperSource+"\n(async (event,state,text)=>{const e
   for(const [key,draft] of [["checkout",{step:"name"}],["checkout",{step:"address"}],["businessInquiry",{step:"details"}],["merchantOrderInquiry",{step:"delivery"}],["merchantQuickOrder",{items:[]}],["consumerCustomQuantityId","guilu-gao"]]) {
     const state={cart:[],[key]:draft};
     const before=JSON.stringify(state);
-    for(const input of ["吃","多少","問一下","龜鹿膏多少錢","請問一下 龜鹿高、的成份？","請問一下 １８０ｍｌ，怎麼保存？","商品問答｜guilu-gao｜ingredients","搜尋商品與問答","搜尋 龜鹿","鹿茸"]) {
+    for(const input of ["吃","多少","問一下","龜鹿膏多少錢","請問一下 龜鹿高、的成份？","請問一下 １８０ｍｌ，怎麼保存？","商品問答｜guilu-gao｜ingredients","搜尋商品與問答","搜尋 龜鹿","鹿茸","搜尋180ml","搜尋130cc","搜尋60ml","搜尋龜鹿飲180ml"]) {
       const card=await ask(input,state);
       assert.equal(card.title,"目前仍在填寫資料",key+input);
       assert.ok(card.buttons.some(b=>b.text==="找客服"));
@@ -375,6 +375,30 @@ for(const text of ["龜鹿膏","開始結帳","取消","我要退款","123","我
 assert.ok(message.indexOf("if (isSensitiveHealthQuestion(text))")<message.indexOf("if (searchRequest) return reply(event.replyToken,customerSearchReply(searchRequest))"));
 console.log("PASS searchable products, FAQ topic cards, no-match fallback and safety order; no external services");
 
+const capacitySearchCases=[
+  ["搜尋180ml",["產品詳情｜guilu-drink-180"]],
+  ["搜尋１８０ ｍＬ",["產品詳情｜guilu-drink-180"]],
+  ["搜尋30毫升",["產品詳情｜guilu-drink-30"]],
+  ["搜尋130ml",[]],["搜尋130cc",[]],
+  ["搜尋龜鹿飲180ml",["產品詳情｜guilu-drink-180"]],
+  ["搜尋30ml玻璃罐",["產品詳情｜guilu-drink-30"]],
+  ["搜尋60ml",["詢問商品｜jinan-sisheng-siwuyin","詢問商品｜guilu-vitality"]],
+  ["搜尋30.0ml",["產品詳情｜guilu-drink-30"]],
+  ["搜尋30ml鋁袋",[]],["搜尋龜鹿飲30ml鋁袋",[]],
+  ["搜尋龜鹿飲60ml",[]],["搜尋60ml龜鹿活力飲",["詢問商品｜guilu-vitality"]],
+  ["搜尋180ml保存",["產品詳情｜guilu-drink-180"]],
+  ["搜尋180",[]],["搜尋30cc／180cc",[]]
+];
+const productActions=actions=>actions.filter(action=>/^(產品詳情|詢問商品)｜/.test(action));
+for(const [query,expected] of capacitySearchCases)assert.deepEqual(productActions(searchActions(query).actions),expected,query);
+assert.match(searchActions("搜尋130cc").card.altText,/暫無相符項目/);
+assert.match(searchActions("搜尋180").card.altText,/請確認搜尋規格/);
+assert.match(searchActions("搜尋30cc／180cc").card.altText,/請確認搜尋規格/);
+assert.ok(searchActions("搜尋180ml保存").actions.includes("保存"));
+assert.deepEqual(productActions(searchActions("搜尋枸杞").actions),["產品詳情｜guilu-gao","產品詳情｜guilu-drink-30","產品詳情｜guilu-drink-180"]);
+console.log("PASS exact capacity unit aliases, boundaries, authoritative partner sizes, container constraints and topic/ingredient compatibility");
+
+
 (async()=>{
   // Execute the actual handler through the search branch with synthetic data;
   // no SDK client, network, account credentials, or state persistence.
@@ -400,6 +424,18 @@ console.log("PASS searchable products, FAQ topic cards, no-match fallback and sa
     assert.equal(card.type,"flex");
     assert.ok(card.contents.footer.contents.some(b=>b.action.text===expected));
   }
+
+  for(const [query,expected] of capacitySearchCases){
+    const card=await handler(event(query));
+    assert.equal(card.type,"flex",query);
+    const actual=Array.from(card.contents.footer.contents,b=>b.action.text);
+    assert.deepEqual(productActions(actual),expected,query);
+  }
+  const adverseCapacity=await handler(event("搜尋180ml喝完頭暈"));
+  assert.match(adverseCapacity.text,/停止食用/);
+  const qualityCapacity=await handler(event("搜尋180ml發霉"));
+  assert.match(qualityCapacity.text,/不要食用/);
+  console.log("PASS actual handler exact capacity search retains adverse/food quality priority");
   const urgent=await handler(event("搜尋 胸痛"));
   assert.equal(urgent.type,"text");
   assert.match(urgent.text,/119/);
