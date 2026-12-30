@@ -30,8 +30,10 @@ const routes = runInNewContext(supportRoute + "\n({ isAfterSalesSupportRequest, 
   reply: async () => { calls.replies++; return true; },
   textMsg: text => ({type:"text", text}),
 });
-for (const input of ["退款", "我要退款", "想退貨", "請協助換貨。", "查訂單", "我的訂單還沒收到", "查出貨進度"]) assert.equal(routes.isAfterSalesSupportRequest(input), true, input);
-for (const input of ["取消", "查看購買清單", "這個能退款嗎", "我想買龜鹿膏", "訂購與試喝", "你好"]) assert.equal(routes.isAfterSalesSupportRequest(input), false, input);
+const naturalAfterSales=["我的訂單怎麼還沒收到？","請問我的訂單出貨了嗎？","可以幫我查一下訂單嗎？","您好，想請問這筆訂單寄出了嗎","請問我要怎麼退貨？","我想取消這筆訂單","我已經匯款了，但還沒收到商品","請問一下原本的訂單目前怎麼出貨","查詢我的訂單","麻煩幫我查出貨進度","我的訂單尚未收到貨","這張訂單什麼時候到貨呢？"];
+const ordinaryFields=["取消","查看購買清單","這個能退款嗎","我想買龜鹿膏","訂購與試喝","你好","台北市測試路1號","測試商家 要貨20盒","商品的配送費用是多少","我要買試喝組","已經匯款","這筆訂單要5罐","訂單地址是台北市測試路1號"];
+for (const input of ["退款", "我要退款", "想退貨", "請協助換貨。", "查訂單", "我的訂單還沒收到", "查出貨進度", ...naturalAfterSales]) assert.equal(routes.isAfterSalesSupportRequest(input), true, input);
+for (const input of ordinaryFields) assert.equal(routes.isAfterSalesSupportRequest(input), false, input);
 const explicitSupport = message.indexOf("if (isAfterSalesSupportRequest(text)) {");
 assert.ok(explicitSupport > 0 && explicitSupport < message.indexOf("// Exact recipe shortcuts"), "售後文字不能填入進行中的表單");
 (async () => {
@@ -166,7 +168,7 @@ const { aliasRoute, stateForTest } = runInNewContext(
     ["checkout","繼續填寫"],["merchantOrderInquiry","繼續商家採購"],
     ["businessInquiry","繼續合作洽談"],["merchantQuickOrder","商採清單"],
   ]) {
-    for (const request of ["退款","查訂單","我的訂單還沒收到"]) {
+    for (const request of ["退款","查訂單","我的訂單還沒收到",...naturalAfterSales]) {
       const draft={step:"address",data:{original:"fixture"}};
       const state={[key]:draft,cart:["unchanged"]};
       const result=await aliasRoute(event(request),state);
@@ -190,6 +192,19 @@ const { aliasRoute, stateForTest } = runInNewContext(
   assert.equal((await aliasRoute(event("查訂單"),held)).type,"hold");
   assert.equal(held.humanSupportPaused,true);
   assert.equal(held.checkout.orderId,"FIXTURE");
+  for(const request of naturalAfterSales) {
+    const customDraft={consumerCustomQuantityId:"fixture",cart:["unchanged"]};
+    assert.equal((await aliasRoute(event(request),customDraft)).type,"text");
+    assert.equal(customDraft.consumerCustomQuantityId,undefined,"after-sales must exit custom quantity");
+    assert.deepEqual(customDraft.cart,["unchanged"]);
+    const trialHold={checkout:{trial:true,crmUncertain:true,orderId:"FIXTURE"}};
+    assert.equal((await aliasRoute(event(request),trialHold)).type,"hold");
+    assert.equal(trialHold.humanSupportPaused,true);
+    assert.equal(trialHold.checkout.orderId,"FIXTURE");
+  }
+  for(const text of ["台北市測試路1號","測試商家 要貨20盒","已經匯款","這筆訂單要5罐"]) {
+    assert.equal(await aliasRoute(event(text),{checkout:{step:"address"}}),"fall-through","normal field remains available");
+  }
   console.log("PASS after-sales suspends four active form types and preserves uncertain trial, cart and quantity safety");
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
