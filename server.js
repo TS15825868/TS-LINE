@@ -1704,7 +1704,21 @@ function detectWebsiteIntent(text) {
 }
 
 function isAfterSalesSupportRequest(text) {
-  return /^(?:(?:我)?(?:(?:想|要|想要|請幫我|請協助|需要)\s*)?(?:退貨|退款|退費|換貨|取消訂單|查訂單|查詢訂單|查出貨進度)|(?:我的)?訂單(?:進度|查詢|還沒收到))\s*[！!。？?]*$/.test(text);
+  if (/^(?:(?:我)?(?:(?:想|要|想要|請幫我|請協助|需要)\s*)?(?:退貨|退款|退費|換貨|取消訂單|查訂單|查詢訂單|查出貨進度)|(?:我的)?訂單(?:進度|查詢|還沒收到))\s*[！!。？?]*$/.test(text)) return true;
+  // Common complete after-sales questions, before any active form consumes them.
+  // Match bounded requests only: do not infer a problem from contact/address
+  // fields, ordinary shopping questions or a product's general return policy.
+  const q=String(text||"").normalize("NFKC").trim().replace(/\s+/gu,"")
+    .replace(/^(?:您好|你好)[，,、:：]?/u,"")
+    .replace(/^(?:想請問|請問一下|請問|想問)[，,、:：]?/u,"")
+    .replace(/[。！？!?]+$/u,"");
+  const request="(?:(?:我想|我要|想要|想|要|需要|能否|可否|能不能|可不可以|可以)?(?:請)?(?:麻煩幫我|幫我|麻煩|協助)?)?";
+  const ownOrder="(?:我的|我之前的|我原本的|這筆|這張|之前的|原本的)?訂單";
+  const lookup=new RegExp("^"+request+"查(?:詢|看)?(?:一下)?(?:"+ownOrder+"(?:的)?(?:狀態|進度)?|出貨進度|配送進度)(?:嗎|呢)?$","u");
+  const status=new RegExp("^"+ownOrder+"(?:的)?(?:目前|現在)?(?:怎麼|為什麼|何時|什麼時候)?(?:還沒收到(?:貨|商品)?|還沒有收到(?:貨|商品)?|尚未收到(?:貨|商品)?|還沒到(?:貨)?|還沒出貨|尚未出貨|出貨了|寄出了|已經出貨|到貨了|出貨|到貨|配送進度|出貨進度|處理進度|狀態)(?:嗎|呢)?$","u");
+  const change=new RegExp("^"+request+"(?:怎麼|如何)?(?:退貨|退款|退費|換貨|取消"+ownOrder+")(?:[，,、]?(?:要怎麼處理|怎麼處理|如何處理|怎麼辦))?(?:嗎|呢)?$","u");
+  const paid=/^(?:我)?(?:已經|已)?(?:付款|匯款|下單)(?:了)?[，,、]?(?:但是|但|卻|可是|怎麼)?(?:還沒收到(?:貨|商品)?|還沒有收到(?:貨|商品)?|尚未收到(?:貨|商品)?|沒有收到(?:貨|商品)?|還沒出貨)(?:嗎|呢)?$/u;
+  return lookup.test(q)||status.test(q)||change.test(q)||paid.test(q);
 }
 
 async function acknowledgeHumanSupport(event, state, text) {
