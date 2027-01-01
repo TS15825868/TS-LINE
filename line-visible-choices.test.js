@@ -204,9 +204,16 @@ test("FAQ topics expose usage and return buttons without removing existing actio
   const menu = faq.faqReply();
   assert.deepEqual(actions(menu), ["FAQ｜商品與規格", "FAQ｜價格與優惠", "FAQ｜配送與付款", "FAQ｜其他品牌商品", "我要人工客服", "搜尋商品與問答"]);
   assert.equal(menu.contents.footer.contents[0].action.label, "商品規格與用法");
+  const priceCard = faq.faqTopicReply("價格與優惠");
+  assert.equal(priceCard.contents.footer.contents[0].action.label, "查看價格與優惠");
+  // Both legacy texts still reach the same price carousel. Only the redundant visible CTA is removed.
+  const priceRoute = vm.runInNewContext("(function(text){ const reply=(_token,result)=>result, event={replyToken:'fixture'}, priceCarousel=()=>'price-carousel';" +
+    slice("  if (/^(價格方案|價格|售價|價錢|多少錢|優惠)$/.test(text))", "  if (/購物車|購買清單|查看購買清單/.test(text))") + "\n})");
+  assert.equal(priceRoute("優惠"), "price-carousel");
+  assert.equal(priceRoute("價格方案"), "price-carousel");
   const old = {
     "商品與規格": ["看產品", "使用方式", "丹參茶包系列"],
-    "價格與優惠": ["價格方案", "優惠"],
+    "價格與優惠": ["價格方案"],
     "配送與付款": ["配送付款"],
     "其他品牌商品": ["其他廠牌"],
   };
