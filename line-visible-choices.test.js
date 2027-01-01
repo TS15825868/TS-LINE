@@ -270,3 +270,21 @@ test("ordinary service, stock and approved FAQ replies expose persistent card ch
   assert.equal(faq.contents.body.contents[1].text,"核准問答內容");
   assert.equal(await late(event,"未辨識問題"),null);
 });
+
+test("common customer-service cards use a quiet, readable brand palette", () => {
+  const cards = vm.runInNewContext(helpers + "\n({ flexCard, choiceCard })");
+  const actions = [{label:"查看商品",text:"看產品"},{label:"人工客服",text:"我要人工客服"}];
+  const basic = cards.flexCard("仙加味｜人工客服", "一般商品與訂單請直接留言。", actions);
+  const menu = cards.choiceCard("您好，需要什麼幫忙？", "請點選項目。", actions);
+  for (const card of [basic,menu]) {
+    assert.equal(card.contents.body.backgroundColor, "#F7F4ED");
+    assert.equal(card.contents.body.contents[0].color, "#0B1F3B");
+    assert.equal(card.contents.body.contents[1].color, "#333333");
+    assert.equal(card.contents.footer.backgroundColor, "#E8EDF2");
+    assert.deepEqual(Array.from(card.contents.footer.contents, button => button.action.text), ["看產品","我要人工客服"]);
+  }
+  assert.equal(basic.contents.footer.contents[0].style, "primary");
+  assert.equal(basic.contents.footer.contents[0].color, "#0B1F3B");
+  assert.equal(basic.contents.footer.contents[1].style, "secondary");
+  assert.ok(menu.contents.footer.contents.every(button => button.style === "secondary"));
+});
