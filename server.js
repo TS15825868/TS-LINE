@@ -1184,12 +1184,12 @@ function faqTopicReply(topic) {
   const buttons = topic === "商品與規格"
     ? [{label:"看產品",text:"看產品"},{label:"看使用方式",text:"使用方式"},{label:"丹參茶包",text:"丹參茶包系列"},{label:"人工客服",text:"我要人工客服"}]
     : topic === "價格與優惠"
-    ? [{label:"價格方案",text:"價格方案"},{label:"詢問優惠",text:"優惠"},{label:"人工客服",text:"我要人工客服"}]
+    ? [{label:"查看價格與優惠",text:"價格方案"},{label:"人工客服",text:"我要人工客服"}]
     : topic === "配送與付款"
     ? [{label:"配送付款",text:"配送付款"},{label:"人工客服",text:"我要人工客服"}]
     : [{label:"其他商品",text:"其他廠牌"},{label:"人工客服",text:"我要人工客服"}];
   const examples = topic === "商品與規格" ? "可輸入：龜鹿膏、龜鹿飲30cc、鹿茸粉、丹參茶包系列。"
-    : topic === "價格與優惠" ? "丹參茶包一盒 NT$480，共六款可選；其餘商品請用「價格方案」查看。"
+    : topic === "價格與優惠" ? "丹參茶包一盒 NT$480，共六款可選；其餘商品請用「查看價格與優惠」查詢。"
     : topic === "配送與付款" ? "實際付款、運費、到貨時間由客服依訂單確認。"
     : "可輸入原廠正式商品名稱，例如參仲四物飲、二珍寶、四珍寶。";
   buttons.splice(buttons.length - 1, 0, {label:"返回常見問題",text:"常見問題"});
