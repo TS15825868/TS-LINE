@@ -1836,11 +1836,11 @@ function compoundCustomerReply(question,state) {
 
 function amountChoiceCard(product) {
   return choiceCard((product?product.displayName+"｜":"")+"您想問哪一種？","請點選想了解的內容：價格或建議食用份量。",[
-    {label:"看價格",text:"價格"},{label:"看食用份量",text:"怎麼吃"},{label:"找客服",text:"找客服"}]);
+    {label:"看價格",text:product?"商品問答｜"+product.id+"｜price":"價格"},{label:"看食用份量",text:product?"商品問答｜"+product.id+"｜use":"怎麼吃"},{label:"找客服",text:"找客服"}]);
 }
 function deliveryChoiceCard(product) {
   return choiceCard((product?product.displayName+"｜":"")+"您想了解寄送哪一項？","請選擇配送、付款或出貨時間。實際運費與到貨時間由客服依訂單確認。",[
-    {label:"配送與付款",text:"配送付款"},{label:"了解出貨時間",text:"多久出貨"},{label:"找客服",text:"找客服"}]);
+    {label:"配送與付款",text:"配送付款"},{label:"了解出貨時間",text:product?"商品問答｜"+product.id+"｜shipping":"多久出貨"},{label:"找客服",text:"找客服"}]);
 }
 function productFollowupCard(intent,product) {
   if(intent==="amount") return amountChoiceCard(product);
