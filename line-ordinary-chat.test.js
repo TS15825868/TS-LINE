@@ -111,7 +111,9 @@ const { aliasRoute, stateForTest } = runInNewContext(
     choiceCard: (title,body,buttons)=>({type:"flex",title,body,buttons}),
     trialCheckoutHold: state=>state.checkout?.trial&&(state.checkout.sending||state.checkout.crmUncertain)?state.checkout:null,
     trialCheckoutHoldReply: checkout=>({type:"hold", orderId:checkout.orderId}),
-    getProduct: id=>id==="guilu-gao"?{id,displayName:"龜鹿膏",ingredients:["鹿角萃取物"]}:id==="guilu-drink-180"?{id,displayName:"龜鹿飲180cc鋁袋",storage:require("./line-sales-master.json").products[id].storage}:null,
+    getProduct: id=>{const p=require("./line-sales-master.json").products[id];return p?{...p,id}:null;},
+    productBubble:p=>({type:"product",id:p.id}),
+    orderNoticeForProduct:p=>p.fulfillmentNotice,
     productMenuReply:()=>({type:"products"}),
     trialCampaignReply:()=>({type:"trial-menu"}),
     usageReply:p=>({type:"usage",id:p.id}),
@@ -296,10 +298,12 @@ const direct=runInNewContext(helperSource+"\n(async (event,state,text)=>{const e
  assert.equal((await contextual(event,current,"吃")).id,"guilu-gao");
  const amount=await contextual(event,current,"多少");
  assert.match(amount.title,/您想問哪一種/);
- assert.deepEqual(Array.from(amount.buttons,b=>b.text),["價格","怎麼吃","找客服"]);
+ assert.deepEqual(Array.from(amount.buttons,b=>b.text),["商品問答｜guilu-gao｜price","商品問答｜guilu-gao｜use","找客服"]);
  assert.equal((await contextual(event,{},"多少")).title,"您想問哪一種？");
  const delivery=await contextual(event,current,"寄");
- assert.deepEqual(Array.from(delivery.buttons,b=>b.text),["配送付款","多久出貨","找客服"]);
+ assert.deepEqual(Array.from(delivery.buttons,b=>b.text),["配送付款","商品問答｜guilu-gao｜shipping","找客服"]);
+ assert.deepEqual(Array.from((await contextual(event,{},"多少")).buttons,b=>b.text),["價格","怎麼吃","找客服"]);
+ assert.deepEqual(Array.from((await contextual(event,{},"寄")).buttons,b=>b.text),["配送付款","多久出貨","找客服"]);
  const chooser=await contextual(event,{},"成份");
  assert.ok(chooser.buttons.some(b=>b.text==="商品問答｜guilu-gao｜ingredients"));
  assert.equal((await contextual(event,{},"買")).type,"products");
@@ -343,6 +347,33 @@ const direct=runInNewContext(helperSource+"\n(async (event,state,text)=>{const e
   assert.equal((await ask("商品問答｜guilu-gao｜use",state)).id,"guilu-gao");
   assert.equal(state.lastProductId,"guilu-gao");
   assert.equal((await ask("商品問答｜not-real｜use",{})).type,"products");
+  // Old persistent buttons must keep the product written on their card, even
+  // after another product was selected or its conversational context expired.
+  for(const p of fixtureProducts){
+    const other=fixtureProducts.find(x=>x.id!==p.id);
+    const selected={lastProductId:p.id,lastProductAt:Date.now(),cart:["unchanged"]};
+    const amount=await contextual({replyToken:"fixture"},selected,"多少");
+    const delivery=await contextual({replyToken:"fixture"},selected,"寄");
+    for(const [button,intent] of [[amount.buttons[0],"price"],[amount.buttons[1],"use"],[delivery.buttons[1],"shipping"]]){
+      assert.equal(button.text,"商品問答｜"+p.id+"｜"+intent);
+      for(const time of [Date.now(),Date.now()-31*60*1000]){
+        const switched={cart:["unchanged"],lastProductId:other.id,lastProductAt:time};
+        const result=await ask(button.text,switched);
+        assert.equal(switched.lastProductId,p.id);
+        if(intent==="price") assert.equal(result.contents.id,p.id);
+        if(intent==="use") assert.equal(result.id,p.id);
+        if(intent==="shipping"){
+          assert.match(result.title,new RegExp(p.displayName));
+          assert.equal(result.body,p.fulfillmentNotice||"目前詳細資訊請以商品包裝或客服確認為準。");
+        }
+        assert.deepEqual(switched.cart,["unchanged"]);
+      }
+      const checkout={cart:["unchanged"],checkout:{step:"address"}};
+      const before=JSON.stringify(checkout);
+      assert.equal((await ask(button.text,checkout)).title,"目前仍在填寫資料");
+      assert.equal(JSON.stringify(checkout),before);
+    }
+  }
   console.log("PASS short hints and stale question buttons preserve all six active form types");
 })().catch(error=>{console.error(error);process.exitCode=1});
 
