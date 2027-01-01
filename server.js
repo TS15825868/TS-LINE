@@ -317,7 +317,7 @@ function flexCard(title, description, buttons = []) {
   const footerButtons = buttons.slice(0, 5).map((button, index) => ({
     type: "button",
     style: index === 0 ? "primary" : "secondary",
-    ...(index === 0 ? { color: "#7B1E1E" } : {}),
+    ...(index === 0 ? { color: "#0B1F3B" } : {}),
     action: buttonAction(button),
   }));
 
@@ -330,8 +330,9 @@ function flexCard(title, description, buttons = []) {
         type: "box",
         layout: "vertical",
         spacing: "md",
+        backgroundColor: "#F7F4ED",
         contents: [
-          { type: "text", text: title, weight: "bold", size: "xl", color: "#7B1E1E", wrap: true },
+          { type: "text", text: title, weight: "bold", size: "xl", color: "#0B1F3B", wrap: true },
           { type: "text", text: description, size: "md", color: "#333333", wrap: true },
         ],
       },
@@ -341,6 +342,7 @@ function flexCard(title, description, buttons = []) {
               type: "box",
               layout: "vertical",
               spacing: "sm",
+              backgroundColor: "#E8EDF2",
               contents: footerButtons,
             },
           }
@@ -353,7 +355,7 @@ function flexCard(title, description, buttons = []) {
 function choiceCard(title, description, buttons, fallbackCommands = true) {
   const card = flexCard(title, description);
   card.contents.footer = {
-    type: "box", layout: "vertical", spacing: "xs",
+    type: "box", layout: "vertical", spacing: "xs", backgroundColor: "#E8EDF2",
     contents: buttons.map(button => ({
       type: "button", height: "sm", style: "secondary", action: buttonAction(button),
     })),
