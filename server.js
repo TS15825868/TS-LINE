@@ -2003,7 +2003,7 @@ async function handleMessage(event) {
       state.merchantQuickOrder || state.consumerCustomQuantityId || state.humanSupportPaused) clearProductContext(state);
   // Selecting another menu abandons only the unfinished custom quantity.
   // Never let a later bare number silently act on a product the user left.
-  if (state.consumerCustomQuantityId &&
+  if (state.consumerCustomQuantityId && !sourceAttribution.isCheckoutWebsitePrefill(incomingText) &&
       /^(?:(?:FAQ｜|問答｜|使用方式｜|選擇數量｜).+|訂購與試喝|看產品|查看產品|看商品|產品|購物車|查看購物車|購買清單|查看購買清單|商家合作|幫我推薦|搭配組合|怎麼使用|使用方式|食用方式|產品怎麼用|常見問題|FAQ|問題整理|我要人工客服|人工客服|客服|官方客服留言)$/.test(text)) {
     delete state.consumerCustomQuantityId;
   }
@@ -2096,7 +2096,8 @@ async function handleMessage(event) {
   // merchant detail, quantity or order confirmation in an active form.
   const questionAction = /^商品問答｜([a-z0-9_-]+)｜(price|use|ingredients|storage|shipping|recipe|buy)$/u.exec(text);
   // Preserve the existing exact, read-only recipe shortcut during an active form.
-  if ((supportResume || state.consumerCustomQuantityId) && (followup || questionAction || searchRequest || compoundQuestion || isShortServiceHint(text) ||
+  if ((supportResume || state.consumerCustomQuantityId) && (sourceAttribution.isCheckoutWebsitePrefill(incomingText) ||
+      followup || questionAction || searchRequest || compoundQuestion || isShortServiceHint(text) ||
       (explicitQuestion && (explicitQuestion.intent!=="recipe" || !websiteUsageReply(text,{inForm:true}))))) {
     if(searchRequest && isEmergencyHealthQuestion(text)) return reply(event.replyToken,urgentCustomerReply());
     const hold=trialCheckoutHold(state);
@@ -2105,6 +2106,17 @@ async function handleMessage(event) {
     const resume=supportResume || {label:"返回數量選單",text:"選擇數量｜"+state.consumerCustomQuantityId,cancel:"取消自訂數量"};
     return reply(event.replyToken,choiceCard("目前仍在填寫資料","原資料已保留。若要繼續請點選下方按鈕；其他問題可先找客服。",[
       {label:resume.label,text:resume.text},{label:"找客服",text:"找客服"},{label:"取消這次填寫",text:resume.cancel}]));
+  }
+  // A broad website inquiry has not chosen a specific service. Keep it on
+  // a single navigation card; neither an order nor trial form has started.
+  if (text === "我從仙加味官網進來，想詢問產品、試喝、購買或合作。") {
+    return reply(event.replyToken,choiceCard("仙加味｜請選擇服務","您可以點選想了解的項目，也可以直接在官方 LINE 留言。",[
+      {label:"看產品",text:"看產品"},{label:"幫我推薦",text:"幫我推薦"},
+      {label:"訂購與試喝",text:"訂購與試喝"},{label:"商家合作",text:"商家合作"},{label:"找客服",text:"找客服"}]));
+  }
+  if (text === "我看了常見問題，還有問題想詢問。") {
+    return reply(event.replyToken,choiceCard("仙加味｜還有問題想詢問","您可以直接找客服留言，也可以繼續搜尋商品和問答。",[
+      {label:"找客服",text:"找客服"},{label:"搜尋商品與問答",text:"搜尋商品與問答"},{label:"常見問題",text:"常見問題"}]));
   }
   // Exact compound questions are read-only and cannot consume form fields.
   if(compoundQuestion && !isEmergencyHealthQuestion(text) && !isSensitiveHealthQuestion(text) && !isExplicitDoctorReferralRequest(text)) {
@@ -2576,13 +2588,6 @@ async function handleMessage(event) {
     state.cart = state.cart.filter(item => !hasUnavailableCombo([item]));
     if (!state.checkout?.trial) state.checkout = null;
     return reply(event.replyToken, cartFlex(state));
-  }
-  if (state.checkout && sourceAttribution.isCheckoutWebsitePrefill(incomingText)) {
-    const hold = trialCheckoutHold(state);
-    return reply(event.replyToken, hold ? trialCheckoutHoldReply(hold) : textMsg(
-      "目前的填寫與購買清單已保留，尚未送出。請繼續填寫，或先取消這次填寫再查商品或申請試喝。", [
-        { label: "取消這次填寫", text: "取消" }, { label: "人工客服", text: "我要人工客服" },
-      ]));
   }
   const navigation = state.checkout ? checkoutNavigationReply(state, text) : null;
   if (navigation) return reply(event.replyToken, navigation);
