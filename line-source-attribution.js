@@ -245,12 +245,28 @@ function normalizeBusinessEntry(text) {
   return text === "我從仙加味官網合作頁進來，想進行商家合作。" ? "商家合作" : text;
 }
 
-// Known product/trial CTA messages must not be accepted as checkout fields.
+// Exact published website navigation must never be consumed as an active form field.
+// Keep the existing product/trial list and recipe read-only exception; source attribution is unchanged.
 const CHECKOUT_WEBSITE_PREFILLS = new Set([
+  ...Object.entries(EXPLICIT_ENTRY_PREFILLS).filter(([page])=>page!=="recipes").flatMap(([,values])=>values),
+  ...Object.values(CURRENT_PAGE_PREFILLS).flat(),
+  // Exact site-core-v410.js shared page CTAs and explicit contact page CTA.
+  "我想詢問產品搭配方式。",
+  "我想詢問仙加味產品的一般使用方式。",
+  "我想了解龜鹿產品的料理搭配。",
+  "我從知識專區進來，想進一步了解產品。",
+  "我看了龜鹿入門，想進一步了解產品與怎麼選。",
+  "我看了原料與飲食知識，想進一步了解產品。",
+  "我看了知識影音，想進一步了解產品。",
+  "我看了資料來源，想進一步了解仙加味產品資訊。",
+  "我看了常見問題，還有問題想詢問。",
+  "我想聯絡仙加味。",
+  "我看了產品圖文整理，想確認規格與購買方式。",
+  "我想了解仙加味產品。",
+  "我想詢問仙加味產品、規格、使用方式與購買配送。",
+  "我想了解仙加味產品或申請龜鹿飲試喝。",
   ...PRODUCT_ENTRY_PREFILLS.map(entry => entry.message),
   ...PARTNER_ENTRY_PREFILLS.map(entry => entry.message),
-  ...EXPLICIT_ENTRY_PREFILLS.trial,
-  ...CURRENT_PAGE_PREFILLS.trial,
   ...TRIAL_PAGE_PRODUCT_PREFILLS,
   REFERRAL_TRIAL_PREFILL,
 ]);

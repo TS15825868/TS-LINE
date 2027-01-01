@@ -577,14 +577,17 @@ const fakeTrialFlow=saveCRM=>trialFlowFactory({
 });
 // Exercise the actual website-prefill dispatch branch and checkout input parser offline.
 const sourceAttribution=require("./line-source-attribution");
-const webGuardStart=source.indexOf("  if (state.checkout && sourceAttribution.isCheckoutWebsitePrefill(incomingText))");
-const webGuardEnd=source.indexOf("  if (state.checkout) return continueCheckout(event, state, text);",webGuardStart);
+const webGuardStart=source.indexOf("  if ((supportResume || state.consumerCustomQuantityId) && (sourceAttribution.isCheckoutWebsitePrefill(incomingText) ||");
+const webGuardEnd=source.indexOf("  // A broad website inquiry",webGuardStart);
 assert.ok(webGuardStart>0&&webGuardEnd>webGuardStart);
 assert.match(source,/const incomingText = sanitizeUserText\(event\.message\.text, 500\)/);
 const routeCheckout=vm.runInNewContext(
-  "(async function({state,incomingText,event,sourceAttribution,trialCheckoutHold,trialCheckoutHoldReply,reply,textMsg,checkoutNavigationReply,continueCheckout}){"+
+  "(async function({state,incomingText,event,sourceAttribution,trialCheckoutHold,trialCheckoutHoldReply,reply,textMsg,choiceCard,checkoutNavigationReply,continueCheckout}){"+
   "let text = sourceAttribution.normalizeProductEntry(sourceAttribution.normalizeBusinessEntry(incomingText));"+
+  "const supportResume=state.checkout?{label:'繼續原填寫',text:'繼續填寫',cancel:'取消'}:null;"+
+  "const followup=null,questionAction=null,searchRequest=null,compoundQuestion=null,explicitQuestion=null,isShortServiceHint=()=>false;"+
   source.slice(webGuardStart,webGuardEnd)+
+  "const navigation=state.checkout?checkoutNavigationReply(state,text):null;if(navigation)return reply(event.replyToken,navigation);"+
   "if (state.checkout) return continueCheckout(event, state, text);return null;})");
 (async()=>{
   const fake=fakeTrialFlow(()=>{throw Error("Must not send an order while filling");});
@@ -592,6 +595,7 @@ const routeCheckout=vm.runInNewContext(
     state,incomingText,event:testTrialEvent,sourceAttribution,
     trialCheckoutHold:()=>null,trialCheckoutHoldReply:()=>{throw Error("Unexpected pending receipt");},
     reply:(_token,message)=>message,textMsg:(text,actions)=>({text,actions}),
+    choiceCard:(title,text,actions)=>({title,text,actions}),
     checkoutNavigationReply:fake.checkoutNavigationReply,continueCheckout:fake.continueCheckout
   });
   const knownPrefills=[
@@ -604,7 +608,9 @@ const routeCheckout=vm.runInNewContext(
     "我是經親友介紹認識仙加味，想申請龜鹿飲30cc試喝組。",
     "我想了解龜鹿飲30cc玻璃罐的價格與目前方案。",
     "我想了解龜鹿飲180cc鋁袋的價格與目前方案。",
-    ...sourceAttribution.PARTNER_ENTRY_PREFILLS.map(entry=>entry.message)
+    ...sourceAttribution.PARTNER_ENTRY_PREFILLS.map(entry=>entry.message),
+    "我從仙加味官網進來，想詢問產品、試喝、購買或合作。",
+    "我看了常見問題，還有問題想詢問。"
   ];
   for(const incoming of knownPrefills){
     const draft={cart:fixtureRetail(),checkout:{step:"name",trial:false,payment:"匯款",shipping:"宅配"}};
@@ -612,7 +618,8 @@ const routeCheckout=vm.runInNewContext(
       draft.checkout.step=step;
       const before=JSON.stringify(draft);
       const result=await run(draft,incoming);
-      assert.match(result.text,/目前的填寫與購買清單已保留/);
+      assert.match(result.text,/原資料已保留/);
+      assert.deepEqual(Array.from(result.actions,a=>a.text),["繼續填寫","找客服","取消"]);
       assert.equal(JSON.stringify(draft),before,"Exact website CTA must not alter checkout or cart");
     }
     assert.equal(await run({cart:[],checkout:null},incoming),null,"No active checkout may consume website routing");
@@ -620,7 +627,7 @@ const routeCheckout=vm.runInNewContext(
   const trialDraft={cart:fixtureRetail(),checkout:null};
   fake.startTrialCheckout(trialDraft,"shop");
   const trialBefore=JSON.stringify(trialDraft);
-  assert.match((await run(trialDraft,knownPrefills[6])).text,/目前的填寫與購買清單已保留/);
+  assert.match((await run(trialDraft,knownPrefills[6])).text,/原資料已保留/);
   assert.equal(JSON.stringify(trialDraft),trialBefore,"Referral CTA must not reset in-progress trial");
   assert.equal(sourceAttribution.isCheckoutWebsitePrefill("試喝路一段"),false);
   assert.equal(sourceAttribution.isCheckoutWebsitePrefill(knownPrefills[6]+"其他"),false,"Exact allowlist, not keyword interception");

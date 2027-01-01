@@ -22,6 +22,10 @@ assert.match(message,/mentions === 1 \? product\.id : null/);
 assert.match(message,/!state\.businessInquiry && !state\.merchantOrderInquiry && !state\.merchantQuickOrder/);
 
 const { runInNewContext } = require("node:vm");
+const attributionSource=fs.readFileSync(require("node:path").join(__dirname,"line-source-attribution.js"),"utf8");
+// Use the actual exact prefill definitions; avoid requiring middleware or SDK/network hooks.
+const websiteEntryRoutes=runInNewContext(attributionSource.slice(attributionSource.indexOf("const EXPLICIT_ENTRY_PREFILLS"),attributionSource.indexOf("function cleanup"))+
+  "\n({normalizeProductEntry,normalizeBusinessEntry,isCheckoutWebsitePrefill})");
 const supportRoute = source.slice(source.indexOf("function isAfterSalesSupportRequest("), source.indexOf("async function handleMessage(event)"));
 const calls = { claims: 0, replies: 0, logged: 0 };
 const routes = runInNewContext(supportRoute + "\n({ isAfterSalesSupportRequest, acknowledgeHumanSupport })", {
@@ -101,7 +105,7 @@ const prefix=message.slice(0,routeEnd)+"\nreturn \"fall-through\";\n}";
 const { aliasRoute, stateForTest } = runInNewContext(
   "(function(){ let state; const getState=()=>state; "+supportRoute+"\n"+prefix+"; return {aliasRoute:(event,nextState)=>{state=nextState;return handleMessage(event);}, stateForTest:()=>state};})()",
   {
-    require: name=>{assert.equal(name,"./line-source-attribution");return {normalizeProductEntry:x=>x,normalizeBusinessEntry:x=>x};},
+    require: name=>{assert.equal(name,"./line-source-attribution");return websiteEntryRoutes;},
     sanitizeUserText: value=>String(value).trim(),
     ...require("./medical-referral-policy"),
     serviceInquiryReply:()=>null,
@@ -455,7 +459,7 @@ console.log("PASS exact capacity unit aliases, boundaries, authoritative partner
     source.slice(source.indexOf("function flexCard("),source.indexOf("const checkoutPaymentButtons"))+
     supportRoute+message.slice(0,searchEnd)+"\nreturn null;\n}"+
     "\nhandleMessage",{
-      require:name=>{assert.equal(name,"./line-source-attribution");return {normalizeProductEntry:x=>x,normalizeBusinessEntry:x=>x};},
+      require:name=>{assert.equal(name,"./line-source-attribution");return websiteEntryRoutes;},
       sanitizeUserText:x=>String(x).trim(),serviceInquiryReply:()=>null,
       getState:()=>({cart:[]}),reply:(_token,payload)=>payload,process:{env:{}},
       DATA:require("./data.json"),publicCatalog:{current:()=>require("./line-partner-public-carousel.json").products},
@@ -570,3 +574,66 @@ console.log("PASS exact capacity unit aliases, boundaries, authoritative partner
   assert.deepEqual(state.cart,[]);
   console.log("PASS adverse interruption blocks subsequent bare quantity; only explicit menu selection resumes");
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+(async()=>{
+  const ask=(text,state)=>aliasRoute({message:{type:"text",text},source:{userId:"synthetic"},replyToken:"offline"},state);
+  const home="我從仙加味官網進來，想詢問產品、試喝、購買或合作。";
+  const faq="我看了常見問題，還有問題想詢問。";
+  const directTrial="我從仙加味官網試喝頁進來，想申請龜鹿飲30cc試喝組。";
+  const referral="我是經親友介紹認識仙加味，想申請龜鹿飲30cc試喝組。";
+  const product="我從仙加味官網龜鹿膏商品頁進來，我想了解龜鹿膏100g的使用與購買方式。";
+  const partner="我從仙加味官網四珍寶商品頁進來，想了解四珍寶的規格與購買方式。";
+  const other=[
+    "我從仙加味官網首頁進來，想了解目前產品怎麼選。",
+    "我從仙加味官網怎麼選頁面進來，想請你幫我比較產品。",
+    "我從仙加味商品總覽進來，想了解商品規格、供貨與購買方式。",
+    "我從仙加味官網聯絡頁進來，想詢問產品、規格、使用方式或購買配送。",
+    "我想詢問仙加味產品、規格、使用方式與購買配送。",
+    "我想了解龜鹿飲30cc玻璃罐的價格與目前方案。",
+    "我想了解龜鹿飲180cc鋁袋的價格與目前方案。",
+    "我想詢問產品搭配方式。",
+    "我想聯絡仙加味。",
+    "我看了產品圖文整理，想確認規格與購買方式。"
+  ];
+  const menu=await ask(home,{cart:[]});
+  assert.equal(menu.title,"仙加味｜請選擇服務");
+  assert.deepEqual(Array.from(menu.buttons,b=>b.text),["看產品","幫我推薦","訂購與試喝","商家合作","找客服"]);
+  const askMore=await ask(faq,{cart:[]});
+  assert.deepEqual(Array.from(askMore.buttons,b=>b.text),["找客服","搜尋商品與問答","常見問題"]);
+  const entries=[home,faq,directTrial,referral,product,partner,...other];
+  const forms=[
+    ["checkout",{step:"name"},"繼續填寫","取消"],
+    ["checkout",{step:"address"},"繼續填寫","取消"],
+    ["businessInquiry",{step:"details",data:{}},"繼續合作洽談","取消合作洽談"],
+    ["merchantOrderInquiry",{step:"contact",data:{}},"繼續商家採購","取消商家採購"],
+    ["merchantQuickOrder",{items:[],awaitingCustomQuantity:true},"商採清單","取消商採快捷"],
+    ["consumerCustomQuantityId","guilu-gao","選擇數量｜guilu-gao","取消自訂數量"]
+  ];
+  for(const [key,draft,resume,cancel] of forms){
+    for(const q of entries){
+      const state={cart:[],[key]:JSON.parse(JSON.stringify(draft))};
+      const before=JSON.stringify(state);
+      const result=await ask(q,state);
+      assert.equal(result.title,"目前仍在填寫資料",key+" "+q);
+      assert.deepEqual(Array.from(result.buttons,b=>b.text),[resume,"找客服",cancel]);
+      assert.equal(JSON.stringify(state),before,key+" "+q);
+    }
+  }
+  const b2b="我從仙加味官網合作頁進來，想進行商家合作。";
+  // Checkout already has a dedicated service-switch refusal. All the other
+  // form types must also retain their draft when the same website CTA arrives.
+  for (const [key,draft,resume,cancel] of forms) {
+    const state={cart:[],[key]:JSON.parse(JSON.stringify(draft))},before=JSON.stringify(state);
+    const result=await ask(b2b,state);
+    if(key==="checkout")assert.match(result.text,/正在填寫/);
+    else assert.deepEqual(Array.from(result.buttons,b=>b.text),[resume,"找客服",cancel]);
+    assert.equal(JSON.stringify(state),before,key+" B2B");
+  }
+  for(const q of [home+ "其他",faq+"其他","臺北市測試路1號","商家資訊：測試門市","我從官網料理頁進來，想詢問產品料理與沖泡方式。"])
+    assert.equal(websiteEntryRoutes.isCheckoutWebsitePrefill(q),false,q);
+  const uncertain={checkout:{trial:true,crmUncertain:true,orderId:"SYNTHETIC"},cart:[]};
+  const result=await ask(home,uncertain);
+  assert.equal(result.type,"hold");
+  assert.equal(result.orderId,"SYNTHETIC");
+  console.log("PASS exact website general/FAQ/product/referral/trial/contact entry cards and "+entries.length*forms.length+" protected active form cases; retained real inputs, recipe exception and uncertain trial hold");
+})().catch(error=>{console.error(error);process.exitCode=1;});
