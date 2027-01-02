@@ -1720,7 +1720,8 @@ function isAfterSalesSupportRequest(text) {
   const status=new RegExp("^"+ownOrder+"(?:的)?(?:目前|現在)?(?:怎麼|為什麼|何時|什麼時候)?(?:還沒收到(?:貨|商品)?|還沒有收到(?:貨|商品)?|尚未收到(?:貨|商品)?|還沒到(?:貨)?|還沒出貨|尚未出貨|出貨了|寄出了|已經出貨|到貨了|出貨|到貨|配送進度|出貨進度|處理進度|狀態)(?:嗎|呢)?$","u");
   const change=new RegExp("^"+request+"(?:怎麼|如何)?(?:退貨|退款|退費|換貨|取消"+ownOrder+")(?:[，,、]?(?:要怎麼處理|怎麼處理|如何處理|怎麼辦))?(?:嗎|呢)?$","u");
   const paid=/^(?:我)?(?:已經|已)?(?:付款|匯款|下單)(?:了)?[，,、]?(?:但是|但|卻|可是|怎麼)?(?:還沒收到(?:貨|商品)?|還沒有收到(?:貨|商品)?|尚未收到(?:貨|商品)?|沒有收到(?:貨|商品)?|還沒出貨)(?:嗎|呢)?$/u;
-  return lookup.test(q)||status.test(q)||change.test(q)||paid.test(q);
+  const trialStatus=/^(?:我的|我申請的|已申請的|之前的|原本的)?(?:龜鹿飲(?:30cc)?(?:玻璃罐)?|免費)?試(?:喝|飲)(?:組|申請)?(?:目前|現在)?(?:怎麼|為什麼|何時|什麼時候)?(?:還沒|還沒有|尚未|沒有|未)(?:領到|收到|出貨|寄出|到貨)(?:嗎|呢)?$/u;
+  return lookup.test(q)||status.test(q)||change.test(q)||paid.test(q)||trialStatus.test(q);
 }
 
 async function acknowledgeHumanSupport(event, state, text) {
@@ -1780,6 +1781,12 @@ function rememberExplicitProduct(state,text) {
      state.merchantQuickOrder || state.consumerCustomQuantityId || state.humanSupportPaused) return;
   if(ownProductMentions(text)===1&&!mixedOrUnspecifiedProduct(text)) rememberProductContext(state,detectProduct(text));
 }
+// Explicit non-purchase and human intents are not free-text order fields.
+// Require a complete clause, not a substring such as "不用找客服".
+function declinesOrderingRequest(text) {
+  return /^(?:(?:我|請|麻煩|現在|暫時|先)\s*){0,3}(?:不要|不用|不需要|不想|不必|不打算)(?:再|先)?(?:下單|訂購|購買|結帳|試喝|試飲)(?:了)?[。！？!?]*$/u.test(String(text||"").normalize("NFKC").trim());
+}
+
 function explicitProductQuestion(text) {
   // Parse only an exact current product followed by a known, bounded question.
   // Common keyboard widths, units and punctuation must not lose product context.
@@ -1980,6 +1987,25 @@ async function handleMessage(event) {
   if (isFoodQualityQuestion(text)) {
     pauseSafetyInquiry();
     return reply(event.replyToken,textMsg("若懷疑食品有發霉、異味、變質或包裝破損等情形，請先不要食用，也不要只去除發霉部位或加熱後繼續食用。可保留包裝、批號或效期照片，請人工客服協助確認。若已食用且出現不適，請儘速就醫。",[{label:"找客服",text:"找客服"}]));
+  }
+  if (ownerAlert.isMixedHumanSupportRequest(text)) text = "人工客服";
+  if (declinesOrderingRequest(text)) {
+    clearProductContext(state);
+    delete state.consumerCustomQuantityId;
+    delete state.safetyQuantityPaused;
+    const resume = state.checkout ? {label:"繼續原填寫",text:"繼續填寫",cancel:"取消"}
+      : state.merchantOrderInquiry ? {label:"繼續原填寫",text:"繼續商家採購",cancel:"取消商家採購"}
+      : state.businessInquiry ? {label:"繼續原填寫",text:"繼續合作洽談",cancel:"取消合作洽談"}
+      : state.merchantQuickOrder ? {label:"查看原採購清單",text:"商採清單",cancel:"取消商採快捷"} : null;
+    if (resume) state.humanSupportPaused = true;
+    if (state.checkout?.crmUncertain && state.checkout?.trial) {
+      return reply(event.replyToken, trialCheckoutHoldReply(state.checkout));
+    }
+    if(state.checkout?.sending || state.merchantQuickOrder?.sending) return reply(event.replyToken,textMsg("需求正在確認中，請勿重複送出。"));
+    return reply(event.replyToken,choiceCard("好的，先不進行這次申請或訂購",
+      resume ? "原本的填寫資料已保留，不會因這則訊息新增訂購。若要取消原填寫或稍後繼續，請選擇下方按鈕。" : "不會因這則訊息新增訂購。若有其他問題，可以直接留言或找客服。",[
+        ...(resume ? [{label:resume.label,text:resume.text},{label:"取消這次填寫",text:resume.cancel}] : []),
+        {label:"找客服",text:"找客服"}]));
   }
   // Do not consume a subsequent bare number after a food-safety interruption.
   // Keep the unfinished selection until the user explicitly opens the quantity menu,

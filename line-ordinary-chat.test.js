@@ -97,6 +97,7 @@ const alertPatternSource=ownerSource.match(/const SUPPORT_PATTERN = (.+);/);
 assert.ok(alertPatternSource);
 assert.ok(message.includes("if ("+alertPatternSource[1]+".test(text)) text = \"人工客服\";"), "Human support command patterns must not diverge");
 const alertPattern=runInNewContext(alertPatternSource[1]);
+const mixedHumanGuard=runInNewContext(ownerSource.slice(ownerSource.indexOf("function isMixedHumanSupportRequest("),ownerSource.indexOf("// LINE may redeliver"))+"\nisMixedHumanSupportRequest");
 const topicPatternSource=ownerSource.match(/const SUPPORT_TOPIC_PATTERN = (.+);/);
 assert.ok(topicPatternSource&&message.includes("const supportTopic = "+topicPatternSource[1]+".exec(text);"),"Category pattern must match manager alert");
 const routeEnd=message.indexOf("  // Exact recipe shortcuts");
@@ -109,6 +110,7 @@ const { aliasRoute, stateForTest } = runInNewContext(
     sanitizeUserText: value=>String(value).trim(),
     ...require("./medical-referral-policy"),
     serviceInquiryReply:()=>null,
+    ownerAlert:{isMixedHumanSupportRequest:mixedHumanGuard},
     reply: async (_token,payload)=>payload,
     textMsg: text=>({type:"text",text}),
     flexCard: (title,body,buttons)=>({type:"flex",title,body,buttons}),
@@ -464,7 +466,7 @@ console.log("PASS exact capacity unit aliases, boundaries, authoritative partner
       getState:()=>({cart:[]}),reply:(_token,payload)=>payload,process:{env:{}},
       DATA:require("./data.json"),publicCatalog:{current:()=>require("./line-partner-public-carousel.json").products},
       ...require("./medical-referral-policy"),
-      ownerAlert:{pushOwnerAlert:async()=>true},
+      ownerAlert:{pushOwnerAlert:async()=>true,isMixedHumanSupportRequest:mixedHumanGuard},
       healthQuestionIntakeReply:()=>({type:"fixture-health"}),
       textMsg:(text,buttons)=>({type:"text",text,buttons})
     });
@@ -636,4 +638,48 @@ console.log("PASS exact capacity unit aliases, boundaries, authoritative partner
   assert.equal(result.type,"hold");
   assert.equal(result.orderId,"SYNTHETIC");
   console.log("PASS exact website general/FAQ/product/referral/trial/contact entry cards and "+entries.length*forms.length+" protected active form cases; retained real inputs, recipe exception and uncertain trial hold");
+})().catch(error=>{console.error(error);process.exitCode=1;});
+
+(async()=>{
+  const ask=(text,state)=>aliasRoute({message:{type:"text",text},source:{userId:"synthetic"},replyToken:"offline"},state);
+  const requests=[
+    ["我要人工，試喝","human"],["想詢問購買方式、找客服","human"],["請不要下單","decline"],
+    ["先不要訂購","decline"],["不用訂購","decline"],["不需要試喝","decline"],
+    ["試喝還沒領到","after"],["我的試喝組還沒收到","after"]
+  ];
+  const forms=[["none",null],["checkout","繼續填寫"],["businessInquiry","繼續合作洽談"],
+    ["merchantOrderInquiry","繼續商家採購"],["merchantQuickOrder","商採清單"],["consumerCustomQuantityId",null]];
+  for(const [q,intent] of requests)for(const [key,resume] of forms){
+    const draft={step:"address",data:{original:"fixture"}};
+    const state={cart:["same"],...(key==="none"?{}:{[key]:key==="consumerCustomQuantityId"?"guilu-gao":draft})};
+    const result=await ask(q,state);
+    if(intent==="human")assert.equal(result.title,"仙加味｜人工客服",q);
+    if(intent==="decline")assert.equal(result.title,"好的，先不進行這次申請或訂購",q);
+    if(intent==="after")assert.ok(resume?result.title==="仙加味｜訂單與配送":/專人接續回覆/.test(result.text),q);
+    assert.doesNotMatch(JSON.stringify(result),/申請試喝|立即下單|選擇配送|加入購物車/,q);
+    assert.deepEqual(state.cart,["same"]);
+    if(resume){
+      assert.equal(state[key],draft);
+      assert.deepEqual(draft,{step:"address",data:{original:"fixture"}});
+      assert.equal(state.humanSupportPaused,true);
+      assert.ok(result.buttons.some(b=>b.text===resume),q);
+      assert.equal(await ask("17",state),true,q);
+      assert.equal(await ask(resume,state),"fall-through",q);
+      assert.equal(state.humanSupportPaused,undefined,q);
+    }
+    if(key==="consumerCustomQuantityId")assert.equal(state.consumerCustomQuantityId,undefined,q);
+  }
+  for(const q of ["我要人工，試喝","請不要下單","試喝還沒領到"]){
+    const held={checkout:{trial:true,crmUncertain:true,orderId:"SYNTHETIC"}};
+    const r=await ask(q,held);
+    assert.ok(r.type==="hold"||/勿再次送出或重複付款/.test(r.text),q);
+    assert.equal(held.checkout.orderId,"SYNTHETIC");
+  }
+  for(const q of ["不用找客服","找客服是怎麼回事？","不要下單可以先問價格嗎","台北市測試路1號","我想買龜鹿膏"]){
+    const r=await ask(q,{cart:[]});
+    assert.ok(!/先不進行這次申請或訂購|人工客服|訂單與配送/.test(r?.title||""),q);
+  }
+  assert.equal((await ask("試喝運費多少",{})).type,"trial-menu");
+  assert.match((await ask("胸痛，我不要下單",{})).text,/119/);
+  console.log("PASS explicit human, purchase refusal and missing trial: "+requests.length*forms.length+" protected cases, three uncertain-trial cases, five nonmatching cases, positive trial and health precedence");
 })().catch(error=>{console.error(error);process.exitCode=1;});

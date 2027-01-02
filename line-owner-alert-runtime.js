@@ -15,6 +15,12 @@ const BIND_COMMAND = "綁定人工客服通知";
 const SUPPORT_TOPIC_PATTERN = /^客服｜(商品與用法|價格與優惠|訂單與配送|商家合作)$/;
 const SUPPORT_PATTERN = /^(?:(?:我要)?(?:人工客服|客服協助|聯絡客服|找客服)|客服|官方客服留言)$/;
 
+function isMixedHumanSupportRequest(text) {
+  const q=String(text||"").normalize("NFKC").trim().replace(/\s+/gu,"");
+  return /^(?:(?:我要|我想要|想要|請幫我|麻煩|請)?(?:人工(?:客服)?|找(?:真人|人工)?客服|聯絡客服|真人客服))[，,、。！？!?]+(?:試喝|試飲|購買|訂購|價格|詢問商品)(?:[。！？!?]*)$/u.test(q)
+    || /^(?:想|我想|我要|請問|想請問)(?:詢問|了解|問)?(?:購買方式|訂購方式|價格|試喝|試飲|商品資訊)[，,、]+(?:請|麻煩|幫我)?(?:找(?:真人|人工)?客服|聯絡客服|人工客服|真人客服)[。！？!?]*$/u.test(q);
+}
+
 // LINE may redeliver the SAME webhook event. Send one manager notification
 // per signed webhookEventId, including while an earlier push is in flight.
 // Keep bounded state and do not log event IDs or customer text. A failed or
@@ -99,8 +105,10 @@ function inspectEvents(req) {
       continue;
     }
 
-    if ((SUPPORT_PATTERN.test(text) || SUPPORT_TOPIC_PATTERN.test(text)) && claimOwnerAlertEvent(event)) {
-      pushOwnerAlert(event, text).then((ok) => {
+    const mixedHuman = isMixedHumanSupportRequest(text);
+    if ((SUPPORT_PATTERN.test(text) || SUPPORT_TOPIC_PATTERN.test(text) || mixedHuman) && claimOwnerAlertEvent(event)) {
+      // For mixed requests keep the same alert type and disclose only the support command.
+      pushOwnerAlert(event, mixedHuman ? "人工客服" : text).then((ok) => {
         if (ok) console.log("[XJW_OWNER_ALERT] sent");
         else console.log("[XJW_OWNER_ALERT] skipped: OWNER_LINE_USER_ID not configured");
       }).catch(() => console.error("[XJW_OWNER_ALERT] failed (private error details withheld)"));
@@ -125,4 +133,4 @@ function install(app) {
   return app;
 }
 
-module.exports = { VERSION, BIND_COMMAND, SUPPORT_PATTERN, ownerUserId, pushOwnerAlert, inspectEvents, install };
+module.exports = { VERSION, BIND_COMMAND, SUPPORT_PATTERN, isMixedHumanSupportRequest, ownerUserId, pushOwnerAlert, inspectEvents, install };

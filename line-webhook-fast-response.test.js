@@ -702,3 +702,33 @@ const routeCheckout=vm.runInNewContext(
   assert.match(held.text,/不需重新填寫或再次送出/);assert.equal(empty.checkout.crmUncertain,true);
   console.log("PASS trial cancel, successful ACK and webhook duplicates preserve retail cart and separate payload");
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+(async()=>{
+ const cap={logs:[],pushes:[]};
+ const env={CHANNEL_ACCESS_TOKEN:"OFFLINE_FAKE_TOKEN",OWNER_LINE_USER_ID:"U_PRIVATE_OWNER"};
+ const runtime=fakeOwnerRuntime(env,cap);
+ const evt=(text,id,kind="user")=>({type:"message",webhookEventId:id,message:{type:"text",text},source:{type:kind,userId:"U"+"8".repeat(32)}});
+ for(const [n,q] of ["我要人工，試喝","想詢問購買方式、找客服","我想要真人客服，價格"].entries()){
+   const e=evt(q,"OFFLINE_MIXED_"+n);
+   runtime.inspectEvents({body:{events:[e,e]}});
+   runtime.inspectEvents({body:{events:[{...e}]}});
+ }
+ assert.equal(cap.pushes.length,3,"one configured manager push per distinct original event");
+ for(const p of cap.pushes){
+   assert.equal(p.to,"U_PRIVATE_OWNER");
+   assert.match(p.messages[0].text,/人工客服提醒[\s\S]*訊息：人工客服/);
+   assert.doesNotMatch(p.messages[0].text,/試喝|購買方式|價格/);
+ }
+ for(const [i,q] of ["不用找客服","找客服是怎麼回事？","請不要下單","先不要訂購","試喝還沒領到","想詢問購買方式、不要找客服"].entries())
+   runtime.inspectEvents({body:{events:[evt(q,"OFFLINE_NEG_"+i)]}});
+ runtime.inspectEvents({body:{events:[evt("我要人工，試喝","OFFLINE_GROUP","group")]}});
+ assert.equal(cap.pushes.length,3);
+ runtime.inspectEvents({body:{events:[evt("人工客服","OFFLINE_LEGACY"),evt("客服｜訂單與配送","OFFLINE_CATEGORY")]}});
+ assert.equal(cap.pushes.length,5);
+ assert.match(cap.pushes[4].messages[0].text,/客服｜訂單與配送/);
+ const unconfigured={logs:[],pushes:[]};
+ fakeOwnerRuntime({CHANNEL_ACCESS_TOKEN:"OFFLINE_FAKE_TOKEN"},unconfigured).inspectEvents({body:{events:[evt("我要人工，試喝","OFFLINE_UNCONFIGURED")]}});
+ assert.equal(unconfigured.pushes.length,0);
+ await Promise.resolve();await Promise.resolve();
+ console.log("PASS mixed original-event human alerts share exact handler recognition, configured owner only, deduplicated, redacted, negative/group/unconfigured blocked");
+})().catch(e=>{console.error(e);process.exitCode=1});

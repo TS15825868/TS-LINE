@@ -30,11 +30,13 @@ console.log("PASS retired combo held; active cart product pricing preserved");
  const qtyEnd = source.indexOf("  const qtyMatch = text.match(", qtyBegin);
  assert.ok(begin >= 0 && end > begin && qtyBegin > end && qtyEnd > qtyBegin);
  const medicalPolicy=require("./medical-referral-policy");
- const dispatch = new Function("getState","getProduct","event","text","orderUnit","reply","choiceCard","textMsg","mainQuick","isEmergencyHealthQuestion","isFoodAdverseQuestion","isFoodQualityQuestion","sourceAttribution","incomingText",
+ const ownerSource=require("node:fs").readFileSync(require.resolve("./line-owner-alert-runtime"),"utf8");
+ const mixedHumanGuard=require("node:vm").runInNewContext(ownerSource.slice(ownerSource.indexOf("function isMixedHumanSupportRequest("),ownerSource.indexOf("// LINE may redeliver"))+"\nisMixedHumanSupportRequest");
+ const dispatch = new Function("getState","getProduct","event","text","orderUnit","reply","choiceCard","textMsg","mainQuick","isEmergencyHealthQuestion","isFoodAdverseQuestion","isFoodQualityQuestion","sourceAttribution","incomingText","ownerAlert",
    source.slice(source.indexOf("function shortProductFollowup("),source.indexOf("async function handleMessage(event)")) + source.slice(begin,end) + source.slice(qtyBegin,qtyEnd) + "return text;");
  function run(state, text, product={id:"fixture-old",price:100}){
    return dispatch(()=>state,()=>product,{source:{userId:"fixture"},replyToken:"offline"},text,()=>"件",
-     (_token,body)=>body,()=>({prompt:true}),()=>({}),()=>[],medicalPolicy.isEmergencyHealthQuestion,medicalPolicy.isFoodAdverseQuestion,medicalPolicy.isFoodQualityQuestion,{isCheckoutWebsitePrefill:()=>false},text);
+     (_token,body)=>body,()=>({prompt:true}),()=>({}),()=>[],medicalPolicy.isEmergencyHealthQuestion,medicalPolicy.isFoodAdverseQuestion,medicalPolicy.isFoodQualityQuestion,{isCheckoutWebsitePrefill:()=>false},text,{isMixedHumanSupportRequest:mixedHumanGuard});
  }
  for (const nav of ["看產品","查看產品","看商品","產品","購物車","查看購物車","購買清單","查看購買清單",
    "訂購與試喝","商家合作","幫我推薦","搭配組合","怎麼使用","常見問題","FAQ｜配送","問答｜試喝",
