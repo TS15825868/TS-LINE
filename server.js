@@ -1783,11 +1783,6 @@ function rememberExplicitProduct(state,text) {
 }
 // Explicit non-purchase and human intents are not free-text order fields.
 // Require a complete clause, not a substring such as "不用找客服".
-function isMixedHumanSupportRequest(text) {
-  const q=String(text||"").normalize("NFKC").trim().replace(/\s+/gu,"");
-  return /^(?:(?:我要|我想要|想要|請幫我|麻煩|請)?(?:人工(?:客服)?|找(?:真人|人工)?客服|聯絡客服|真人客服))[，,、。！？!?]+(?:試喝|試飲|購買|訂購|價格|詢問商品)(?:[。！？!?]*)$/u.test(q)
-    || /^(?:想|我想|我要|請問|想請問)(?:詢問|了解|問)?(?:購買方式|訂購方式|價格|試喝|試飲|商品資訊)[，,、]+(?:請|麻煩|幫我)?(?:找(?:真人|人工)?客服|聯絡客服|人工客服|真人客服)[。！？!?]*$/u.test(q);
-}
 function declinesOrderingRequest(text) {
   return /^(?:(?:我|請|麻煩|現在|暫時|先)\s*){0,3}(?:不要|不用|不需要|不想|不必|不打算)(?:再|先)?(?:下單|訂購|購買|結帳|試喝|試飲)(?:了)?[。！？!?]*$/u.test(String(text||"").normalize("NFKC").trim());
 }
@@ -1993,7 +1988,7 @@ async function handleMessage(event) {
     pauseSafetyInquiry();
     return reply(event.replyToken,textMsg("若懷疑食品有發霉、異味、變質或包裝破損等情形，請先不要食用，也不要只去除發霉部位或加熱後繼續食用。可保留包裝、批號或效期照片，請人工客服協助確認。若已食用且出現不適，請儘速就醫。",[{label:"找客服",text:"找客服"}]));
   }
-  if (isMixedHumanSupportRequest(text)) text = "人工客服";
+  if (ownerAlert.isMixedHumanSupportRequest(text)) text = "人工客服";
   if (declinesOrderingRequest(text)) {
     clearProductContext(state);
     delete state.consumerCustomQuantityId;
