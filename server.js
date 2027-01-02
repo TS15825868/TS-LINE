@@ -1228,9 +1228,26 @@ function faqReply() {
 }
 
 function detectProduct(text) {
-  const raw = String(text || "").replace(/[【】\[\]（）()「」『』\s]/g, "");
-  if (/龜鹿飲.*180|180cc|鋁袋/.test(raw)) return getProduct("guilu-drink-180");
-  if (/龜鹿飲.*30|30cc|玻璃罐|玻璃瓶/.test(raw)) return getProduct("guilu-drink-30");
+  const raw = String(text || "").normalize("NFKC").replace(/[【】\[\]（）()「」『』\s]/g, "").replace(/龟鹿/g,"龜鹿");
+  const capacities = drinkCapacityValues(raw);
+  const glass = /玻璃罐|玻璃瓶/.test(raw), pouch = /鋁袋/.test(raw);
+  // A capacity is a complete numeric specification, never a suffix of another size.
+  // Do not select a SKU when the customer gives an incompatible package or two sizes.
+  if (capacities.length > 1 || (glass && pouch)) return null;
+  if (capacities.length === 1) {
+    const size = capacities[0];
+    if (size === 30 && !pouch) return getProduct("guilu-drink-30");
+    if (size === 180 && !glass) return getProduct("guilu-drink-180");
+    return null;
+  }
+  const legacy = /龜鹿飲(30|180)(?![\d.])/.exec(raw);
+  if (legacy) {
+    if (legacy[1] === "30" && !pouch) return getProduct("guilu-drink-30");
+    if (legacy[1] === "180" && !glass) return getProduct("guilu-drink-180");
+    return null;
+  }
+  if (pouch) return getProduct("guilu-drink-180");
+  if (glass) return getProduct("guilu-drink-30");
   if (/龜鹿膏/.test(raw)) return getProduct("guilu-gao");
   if (/鹿茸粉/.test(raw)) return getProduct("luerong-fen");
   return null;
@@ -1766,14 +1783,25 @@ function rememberProductContext(state, product) {
   state.lastProductId=product.id;
   state.lastProductAt=Date.now();
 }
+function drinkCapacityValues(text) {
+  const compact = String(text || "").normalize("NFKC").replace(/\s+/gu,"");
+  return [...new Set(Array.from(compact.matchAll(/(\d+(?:\.\d+)?)(?:cc|ml|毫升)(?![a-z])/giu), m => Number(m[1])))];
+}
 function ownProductMentions(text) {
-  const value=String(text||"");
-  return [/龜鹿膏/,/鹿茸粉/,/30(?:cc|毫升|ml)|玻璃罐|玻璃瓶/i,/180(?:cc|毫升|ml)|鋁袋/i].filter(pattern=>pattern.test(value)).length;
+  const value=String(text||"").normalize("NFKC").replace(/\s+/gu,"").replace(/龟鹿/g,"龜鹿");
+  const capacities=drinkCapacityValues(value);
+  return [
+    /龜鹿膏/.test(value), /鹿茸粉/.test(value),
+    capacities.includes(30) || /玻璃罐|玻璃瓶/.test(value) || /龜鹿飲30(?![\d.])/.test(value),
+    capacities.includes(180) || /鋁袋/.test(value) || /龜鹿飲180(?![\d.])/.test(value)
+  ].filter(Boolean).length;
 }
 function mixedOrUnspecifiedProduct(text) {
-  const value=String(text||"");
+  const value=String(text||"").normalize("NFKC").replace(/\s+/gu,"").replace(/龟鹿/g,"龜鹿");
+  const capacities=drinkCapacityValues(value);
   return ownProductMentions(value)>1 ||
-    (/龜鹿飲/.test(value) && !/30(?:cc|毫升|ml)|180(?:cc|毫升|ml)|玻璃罐|玻璃瓶|鋁袋/i.test(value)) ||
+    (capacities.length>1) ||
+    (/龜鹿飲/.test(value) && !capacities.some(n=>n===30||n===180) && !/龜鹿飲(?:30|180)(?![\d.])|玻璃罐|玻璃瓶|鋁袋/u.test(value)) ||
     (ownProductMentions(value)>0 && /四珍寶|二珍寶|參仲四物飲|丹參茶|龜鹿活力飲|龜鹿膠|龜鹿湯塊/.test(value));
 }
 function rememberExplicitProduct(state,text) {
@@ -1881,6 +1909,20 @@ function customerSearchRequest(value){
   if(/^(?:搜尋商品與問答|搜尋商品|搜尋問答|搜尋|查找商品|找商品|商品快選)$/u.test(text))return {query:""};
   const query=/^(?:搜尋商品|搜尋問答|搜尋|查找商品)(?:[\s:｜|]*)(.*)$/u.exec(text);
   if(query)return {query:query[1].trim().slice(0,80)};
+  // Preserve direct single-SKU selection for valid capacities; conflicting/unknown
+  // standalone specifications use the existing precise catalog search, not a guess.
+  // Only bounded product questions qualify, so free-form addresses and order fields
+  // are not reinterpreted as queries. A selected SKU still opens its usual card.
+  const direct=text.replace(/\s+/gu,"").replace(/^龟鹿/u,"龜鹿").match(
+    /^(?:(?:您好|你好)[，,、:：]?)?(?:(?:請問一下|想請問|請問|想問|我想問)[，,、:：]?)?(龜鹿飲)?(\d+(?:\.\d+)?)(?:cc|ml|毫升)(玻璃罐|玻璃瓶|鋁袋)?(?:的)?(容量|規格|價格|價錢|多少錢|售價|保存|保存方式|如何保存|怎麼保存|成[分份]|原料|份量|怎麼吃|怎麼喝|怎麼買|怎麼用|使用方式|食用方式|運費|出貨|有嗎|有沒有)?(?:嗎|呢)?$/iu);
+  if(direct) {
+    const size=Number(direct[2]), pack=direct[3]||"";
+    const id=size===30 && pack!=="鋁袋" ? "guilu-drink-30" :
+      size===180 && !/玻璃/.test(pack) ? "guilu-drink-180" : "";
+    if(!id || !direct[4] || /^(容量|規格|有嗎|有沒有)$/.test(direct[4])) {
+      return {query:(direct[1]||"")+direct[2]+"cc"+pack,...(id?{directProductId:id}:{})};
+    }
+  }
   // These exact short fragments are not complete product names.
   if(/^(?:龜鹿|龟鹿|鹿茸|鹿容|丹參|珍寶)$/u.test(text))return {query:text};
   return null;
@@ -2607,6 +2649,13 @@ async function handleMessage(event) {
   }
 
   // Search runs only after the medical safety and active-form safeguards.
+  if (searchRequest?.directProductId) {
+    const selected=getProduct(searchRequest.directProductId);
+    if(selected) {
+      rememberProductContext(state,selected);
+      return reply(event.replyToken,{type:"flex",altText:selected.displayName,contents:productBubble(selected)});
+    }
+  }
   if (searchRequest) return reply(event.replyToken,customerSearchReply(searchRequest));
 
   if (text === "移除舊組合" && hasUnavailableCombo(state.cart)) {
