@@ -97,6 +97,7 @@ const alertPatternSource=ownerSource.match(/const SUPPORT_PATTERN = (.+);/);
 assert.ok(alertPatternSource);
 assert.ok(message.includes("if ("+alertPatternSource[1]+".test(text)) text = \"人工客服\";"), "Human support command patterns must not diverge");
 const alertPattern=runInNewContext(alertPatternSource[1]);
+const mixedHumanGuard=runInNewContext(ownerSource.slice(ownerSource.indexOf("function isMixedHumanSupportRequest("),ownerSource.indexOf("// LINE may redeliver"))+"\nisMixedHumanSupportRequest");
 const topicPatternSource=ownerSource.match(/const SUPPORT_TOPIC_PATTERN = (.+);/);
 assert.ok(topicPatternSource&&message.includes("const supportTopic = "+topicPatternSource[1]+".exec(text);"),"Category pattern must match manager alert");
 const routeEnd=message.indexOf("  // Exact recipe shortcuts");
@@ -109,6 +110,7 @@ const { aliasRoute, stateForTest } = runInNewContext(
     sanitizeUserText: value=>String(value).trim(),
     ...require("./medical-referral-policy"),
     serviceInquiryReply:()=>null,
+    ownerAlert:{isMixedHumanSupportRequest:mixedHumanGuard},
     reply: async (_token,payload)=>payload,
     textMsg: text=>({type:"text",text}),
     flexCard: (title,body,buttons)=>({type:"flex",title,body,buttons}),
@@ -464,7 +466,7 @@ console.log("PASS exact capacity unit aliases, boundaries, authoritative partner
       getState:()=>({cart:[]}),reply:(_token,payload)=>payload,process:{env:{}},
       DATA:require("./data.json"),publicCatalog:{current:()=>require("./line-partner-public-carousel.json").products},
       ...require("./medical-referral-policy"),
-      ownerAlert:{pushOwnerAlert:async()=>true},
+      ownerAlert:{pushOwnerAlert:async()=>true,isMixedHumanSupportRequest:mixedHumanGuard},
       healthQuestionIntakeReply:()=>({type:"fixture-health"}),
       textMsg:(text,buttons)=>({type:"text",text,buttons})
     });
