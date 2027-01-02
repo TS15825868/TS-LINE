@@ -58,6 +58,8 @@ test("real message handler treats recipe shortcuts as read-only during any activ
     assert.ok(a >= 0 && b > a, start);
     return source.slice(a, b);
   };
+  const ownerSource=fs.readFileSync(require.resolve("./line-owner-alert-runtime"),"utf8");
+  const mixedHumanGuard=runInNewContext(ownerSource.slice(ownerSource.indexOf("function isMixedHumanSupportRequest("),ownerSource.indexOf("// LINE may redeliver"))+"\nisMixedHumanSupportRequest");
   const helpers = slice("function quick(items)", "function fallbackReplyText(");
   const handler = slice("function isAfterSalesSupportRequest(", "function recordCustomerReplyTiming(");
   const cases = [
@@ -81,6 +83,7 @@ test("real message handler treats recipe shortcuts as read-only during any activ
         },
         sanitizeUserText: v => v.trim(),
         serviceInquiryReply: () => null,
+        ownerAlert: { isMixedHumanSupportRequest: mixedHumanGuard },
         getState: () => state,
         getProduct: id => id === "guilu-gao" ? { id, displayName: "龜鹿膏" } : null,
         websiteUsageReply,
