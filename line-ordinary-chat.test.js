@@ -465,6 +465,7 @@ console.log("PASS exact capacity unit aliases, boundaries, authoritative partner
       sanitizeUserText:x=>String(x).trim(),serviceInquiryReply:()=>null,
       getState:()=>({cart:[]}),reply:(_token,payload)=>payload,process:{env:{}},
       DATA:require("./data.json"),publicCatalog:{current:()=>require("./line-partner-public-carousel.json").products},
+      getProduct:id=>require("./data.json").products.find(p=>p.id===id),productBubble:p=>({type:"fixture-product",id:p.id}),
       ...require("./medical-referral-policy"),
       ownerAlert:{pushOwnerAlert:async()=>true,isMixedHumanSupportRequest:mixedHumanGuard},
       healthQuestionIntakeReply:()=>({type:"fixture-health"}),
@@ -483,6 +484,22 @@ console.log("PASS exact capacity unit aliases, boundaries, authoritative partner
     const actual=Array.from(card.contents.footer.contents,b=>b.action.text);
     assert.deepEqual(productActions(actual),expected,query);
   }
+  // The same precise specification behavior must apply to ordinary customer
+  // conversation, not only the explicit search command.
+  const invalidDirect=["130cc","130ml","８０ｍｌ","龜鹿飲80cc","180cc玻璃罐","30cc鋁袋","請問 龜鹿飲130ml的價格？","龜鹿飲３０ｍｌ鋁袋保存"];
+  for(const input of invalidDirect){
+    const card=await handler(event(input));
+    assert.match(card.altText,/暫無相符項目/,input);
+    const actions=Array.from(card.contents.footer.contents,b=>b.action.text);
+    assert.deepEqual(productActions(actions),[],input);
+    assert.ok(actions.includes("找客服"),input);
+  }
+  const partnerCapacity=await handler(event("60ml"));
+  assert.deepEqual(productActions(Array.from(partnerCapacity.contents.footer.contents,b=>b.action.text)),["詢問商品｜jinan-sisheng-siwuyin","詢問商品｜guilu-vitality"]);
+  for(const [input,id] of [["30cc","guilu-drink-30"],["30毫升玻璃罐","guilu-drink-30"],["180ml","guilu-drink-180"],["龜鹿飲１８０ｍＬ鋁袋","guilu-drink-180"],["30.0ml","guilu-drink-30"]]){
+    assert.equal((await handler(event(input))).contents.id,id,input);
+  }
+  console.log("PASS ordinary direct capacity requests: eight rejected specifications, partner matches and five correct direct SKU selections");
   const adverseCapacity=await handler(event("搜尋180ml喝完頭暈"));
   assert.match(adverseCapacity.text,/停止食用/);
   const qualityCapacity=await handler(event("搜尋180ml發霉"));
@@ -682,4 +699,33 @@ console.log("PASS exact capacity unit aliases, boundaries, authoritative partner
   assert.equal((await ask("試喝運費多少",{})).type,"trial-menu");
   assert.match((await ask("胸痛，我不要下單",{})).text,/119/);
   console.log("PASS explicit human, purchase refusal and missing trial: "+requests.length*forms.length+" protected cases, three uncertain-trial cases, five nonmatching cases, positive trial and health precedence");
+})().catch(error=>{console.error(error);process.exitCode=1;});
+
+(async()=>{
+  // Direct-capacity checks independently execute the old product detector's
+  // replacement and the actual handler's pre-form guard with no external side effects.
+  const detector=runInNewContext(
+    source.slice(source.indexOf("function drinkCapacityValues("),source.indexOf("function ownProductMentions("))+
+    source.slice(source.indexOf("function detectProduct(text)"),source.indexOf("function trialShippingOptions()"))+
+    "\ndetectProduct", {getProduct:id=>id});
+  for(const q of ["130cc","130ml","80cc","龜鹿飲80cc","180cc玻璃罐","30cc鋁袋","130cc玻璃罐","龜鹿飲30鋁袋","30cc／180cc"]){
+    assert.equal(detector(q),null,q);
+  }
+  for(const [q,id] of [["30cc","guilu-drink-30"],["180cc","guilu-drink-180"],["１８０ｍＬ","guilu-drink-180"],["30毫升","guilu-drink-30"],["龜鹿飲30","guilu-drink-30"],["龜鹿飲180","guilu-drink-180"],["龜鹿膏","guilu-gao"],["鹿茸粉","luerong-fen"]]){
+    assert.equal(detector(q),id,q);
+  }
+  const ask=(text,state)=>aliasRoute({message:{type:"text",text},source:{userId:"synthetic"},replyToken:"offline"},state);
+  const forms=[["checkout",{step:"name"}],["checkout",{step:"address"}],["businessInquiry",{step:"details",data:{}}],["merchantOrderInquiry",{step:"contact",data:{}}],["merchantQuickOrder",{items:[],awaitingCustomQuantity:true}],["consumerCustomQuantityId","guilu-gao"]];
+  for(const [key,draft] of forms)for(const q of ["130cc","80ml","180cc玻璃罐","30cc鋁袋","請問龜鹿飲130cc價格","30cc","180ml","60ml"]){
+    const state={cart:[],[key]:draft};
+    const before=JSON.stringify(state);
+    const result=await ask(q,state);
+    assert.equal(result.title,"目前仍在填寫資料",key+q);
+    assert.equal(JSON.stringify(state),before,key+q);
+  }
+  for(const q of ["台北市測試路130號","測試商家 30cc包裝批發需求","123","已經匯款"]){
+    assert.equal(searchCards.customerSearchRequest(q),null,q);
+  }
+  assert.match((await ask("130cc喝完胸痛",{})).text,/119/);
+  console.log("PASS precise direct-detector boundaries, 48 protected form cases, unrelated fields and medical priority");
 })().catch(error=>{console.error(error);process.exitCode=1;});
